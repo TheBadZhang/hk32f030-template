@@ -1,0 +1,54 @@
+{
+    // 使用 IntelliSense 了解相关属性。
+    // 悬停查看现有属性的描述。
+    // 欲了解更多信息，请访问: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "pyocd",
+            "type": "cortex-debug",
+            "request": "launch",
+            "servertype": "pyocd",
+            // pyocd 可执行文件（conda 环境，不在系统 PATH，必须显式指定）
+            "serverpath": "D:/Users/tbz/scoop/apps/miniconda3/current/Scripts/pyocd.exe",
+            "cwd": "${workspaceRoot}",
+            // 目标固件（debug 模式构建，含调试符号）
+            "executable": "${workspaceRoot}/build/bin/app/app.elf",
+            "runToEntryPoint": "main",
+            // ★ pyocd 目标标识（cortex-debug 用 targetId 生成 --target，device 无效！）
+            "targetId": "hk32f030mf4p6",
+            // CMSIS-Pack：提供器件定义与 Flash 算法（生成 --pack）
+            "cmsisPack": "${workspaceRoot}/misc/HKMicroChip.HK32F030xMxx_DFP.1.0.17.pack",
+            // 外设寄存器视图（SVD，自 DFP pack 提取）
+            "svdFile": "${workspaceRoot}/misc/HK32F030M.svd",
+            // 工具链前缀（arm-none-eabi-gdb）
+            "toolchainPrefix": "arm-none-eabi",
+            // SWD 频率 1MHz（CMSIS-DAP 更稳定）
+            "serverArgs": ["-f", "1000000"],
+            // 一键调试：先构建 + pyocd 烧录，再启动 gdbserver 调试
+            "preLaunchTask": "debug prep app",
+            "showDevDebugOutput": "raw"
+			// "overrideGDBServerStartedRegex": "GDB server listening on port",
+        },
+        {
+            "name": "hk32f030-example",
+            "cwd": "${workspaceFolder}",
+            // 要调试下载的 elf 文件
+            "executable": "./build/bin/app/app.elf",
+            "request": "launch",
+            "type": "cortex-debug",
+            "runToEntryPoint": "main",
+            // GDB 服务器类型
+            "servertype": "pyocd",
+            // GDB 服务器的路径
+            "serverpath": "D:/Users/tbz/scoop/apps/miniconda3/24.9.2-0/Scripts/pyocd.exe",
+            // GDB 路径
+            "gdbPath": "D:/Users/tbz/scoop/apps/gcc-arm-none-eabi/current/bin/arm-none-eabi-gdb.exe",
+            // GDB 服务启动的匹配表达式
+            "overrideGDBServerStartedRegex": "GDB server listening on port",
+            // 芯片类型
+            "targetId": "hk32f030mf4p6",
+            "cmsisPack": "${workspaceRoot}/misc/HKMicroChip.HK32F030xMxx_DFP.1.0.17.pack",
+        }
+    ]
+}

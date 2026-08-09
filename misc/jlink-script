@@ -1,0 +1,22 @@
+/**
+  ******************************************************************************
+  * @file    jlink-script
+  * @author  HK32F030M_SDK
+  * @brief   J-Link 初始化脚本（抑制固件更新弹窗等）
+  * @note    参考 IOsetting/hk32f030m-template 的 misc/jlink-script
+  ******************************************************************************
+  */
+int InitEMU(void) {
+  JLINK_SYS_Report("--InitEMU()--");
+  // Silence confirm updating firmware dialog boxes that appear when uploading
+  JLINK_ExecCommand("SuppressInfoUpdateFW");
+  JLINK_ExecCommand("DisableAutoUpdateFW");
+  // Uncomment to hide flash windows
+  //JLINK_ExecCommand("DisableInfoWinFlashDL");
+  //JLINK_ExecCommand("DisableInfoWinFlashBPs");
+  return 0;
+}
+int ConfigTargetSettings(void) {
+  JLINK_SYS_Report("--ConfigTargetSettings()--");
+  return 0;
+}

@@ -1,0 +1,13 @@
+/**
+  ******************************************************************************
+  * @file    flash_<TARGET>.jlink
+  * @author  HK32F030M_SDK
+  * @brief   J-Link 烧录命令脚本（由 xmake run 动态生成）
+  * @note    烧录 <TARGET>.hex 到 HK32F030M FLASH（0x08000000）
+  ******************************************************************************
+  */
+erase
+loadfile %HEX_PATH% 0 noreset
+r
+g
+exit

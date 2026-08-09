@@ -1,0 +1,100 @@
+# 14 引脚定义 / 复用功能表 / 开发板速查
+
+> 依据：数据手册 V1.3 第 6 章；开发板 v2.01 原理图。
+
+## 1. 引脚复用功能表（AF0~AF7）★ 最重要
+
+> 来自数据手册表 6-5。`GPIOx_AFRL` 的 AFRLy[3:0] 选择。
+
+| 引脚 | AF0 (I2C1/SWD) | AF1 (USART1) | AF2 (SPI1/I2S) | AF3 (TIM1) | AF4 (TIM2) | AF5 (RCC) | AF6 (Beeper) | AF7 (ADC1) |
+|---|---|---|---|---|---|---|---|---|
+| PA0 | Reserved | Reserved | Reserved | TIM1_BKIN | TIM2_CH3 | RCC_MCO | BEEP | ADC1_ETR |
+| PA1 | Reserved | Reserved | Reserved | TIM1_CH1N | TIM2_ETR | RCC_MCO | BEEP | ADC1_ETR |
+| PA2 | I2C1_SMBA | Reserved | SPI1_SCK/I2S_CK | TIM1_CH2N | TIM2_CH4 | RCC_MCO | BEEP | ADC1_ETR |
+| PA3 | Reserved | **USART1_TX** | SPI1_NSS/I2S_WS | TIM1_CH3N | TIM2_CH3 | RCC_MCO | BEEP | ADC1_ETR |
+| PB4 | **I2C1_SCL** | USART1_RX | SPI1_MISO/I2S_MCK | TIM1_CH2N | TIM2_ETR | RCC_MCO | BEEP | ADC1_ETR |
+| PB5 | SWCLK_I2C1_SDA¹ | USART1_RX | SPI1_NSS/I2S_WS | TIM1_BKIN | TIM2_CH2 | RCC_MCO | BEEP | ADC1_ETR |
+| PC3 | Reserved | USART1_CK | Reserved | TIM1_CH3_CH1N² | TIM2_CH1 | RCC_MCO | BEEP | ADC1_ETR |
+| PC4 | Reserved | Reserved | SPI1_MISO/I2S_MCK | TIM1_CH4_CH2N² | TIM2_CH4 | RCC_MCO | BEEP | ADC1_ETR |
+| PC5 | **I2C1_SDA** | Reserved | SPI1_SCK/I2S_CK | TIM1_ETR | TIM2_CH1 | RCC_MCO | BEEP | ADC1_ETR |
+| PC6 | **I2C1_SCL** | Reserved | SPI1_MOSI/I2S_SD | TIM1_CH1 | TIM2_CH3 | RCC_MCO | BEEP | ADC1_ETR |
+| PC7 | Reserved | Reserved | SPI1_MISO/I2S_MCK | TIM1_CH2 | TIM2_ETR | RCC_MCO | BEEP | ADC1_ETR |
+| PD1 | I2C1_SMBA | USART1_TX | Reserved | TIM1_CH1 | TIM2_CH4 | RCC_MCO | BEEP | ADC1_ETR |
+| PD2 | Reserved | Reserved | SPI1_MOSI/I2S_SD | TIM1_CH2 | TIM2_CH3 | RCC_MCO | BEEP | ADC1_ETR |
+| PD3 | Reserved | Reserved | **SPI1_SCK/I2S_CK** | TIM1_CH3 | TIM2_CH2 | RCC_MCO | BEEP | ADC1_ETR |
+| PD4 | I2C1_SMBA | USART1_CK | **SPI1_MOSI/I2S_SD** | TIM1_CH4 | TIM2_CH1 | RCC_MCO | BEEP | ADC1_ETR |
+| PD5 | **SWDIO** | USART1_TX | Reserved | TIM1_ETR | TIM2_ETR | RCC_MCO | BEEP | ADC1_ETR |
+| PD6 | Reserved | **USART1_RX** | **SPI1_MISO/I2S_MCK** | TIM1_CH2 | TIM2_CH2 | RCC_MCO | BEEP | ADC1_ETR |
+| PD7 | I2C1_SMBA | USART1_RX | SPI1_NSS/I2S_WS | TIM1_CH3 | TIM2_CH1 | RCC_MCO | BEEP | ADC1_ETR |
+
+¹ PB5：AF0 时需 IOMUX `PB5_I2C1_SEL` 选 SWCLK(0)/I2C1_SDA(1)。
+² PC3/PC4：AF3 时需 IOMUX `PC3_TIM1_SEL`（0=CH3 1=CH1N）、`PC4_TIM1_SEL`（0=CH4 1=CH2N）。
+
+### ADC 模拟输入映射
+
+| AIN | 通道 | 引脚 | AIN | 通道 | 引脚 |
+|---|---|---|---|---|---|
+| AIN0 | CH0 | PD5 | AIN3 | CH3 | PD3 |
+| AIN1 | CH1 | PD6 | AIN4 | CH4 | PD2 |
+| AIN2 | CH2 | PC4 | AIN5 | CH5 | 内部 VREFINT |
+
+### EXTCLK 映射（RCC_CFGR4.EXTCLK_SEL）
+
+EXTCLK1=PA1、EXTCLK2=PD7、EXTCLK3=PB5、EXTCLK4=PC5（TSSOP20/QFN20 无 EXTCLK2）
+
+## 2. 封装引脚定义
+
+### TSSOP20（HK32F030MF4P6，开发板芯片）
+
+| 脚 | 名 | 脚 | 名 | 脚 | 名 | 脚 | 名 |
+|---|---|---|---|---|---|---|---|
+| 1 | PD4 | 6 | PA2 | 11 | PB5/SWCLK/EXTCLK3 | 16 | PC6 |
+| 2 | PD5/SWDIO/AIN0 | 7 | VSS/VSSA | 12 | PB4 | 17 | PC7 |
+| 3 | PD6/AIN1 | 8 | VCAP(NC) | 13 | PC3 | 18 | PD1 |
+| 4 | NRST | 9 | VDD/VDDA | 14 | PC4/AIN2 | 19 | PD2/AIN4 |
+| 5 | PA1/EXTCLK1 | 10 | PA3 | 15 | PC5/EXTCLK4 | 20 | PD3/AIN3 |
+
+### TSSOP16（HK32F030MD4P6）
+
+1=PD6/AIN1、2=NRST/PA0、3=PA1/EXTCLK1、4=PA2、5=VSS/VSSA、6=VCAP/PD7/EXTCLK2、7=VDD/VDDA、8=PA3、
+9=PB5/SWCLK/EXTCLK3、10=PB4、11=PC3、12=PC4/AIN2、13=PC5/EXTCLK4、14=PC6、15=PD5/SWDIO/AIN0、16=PD3/AIN3
+
+### SON8（HK32F030MJ4M6）
+
+1=PD6/AIN1、2=VSS/VSSA、3=VCAP/PD7/EXTCLK2、4=VDD/VDDA、5=PB5/SWCLK/EXTCLK3、6=PC4/AIN2、7=NRST/PA0、8=PD5/SWDIO/AIN0
+（1/5/6/7/8 脚可经 IOMUX 映射到 PA1/PD4/PA2、PA3/PD2、PC5/PC3/PC7、PB4、PD3/PD1/PC6，见 03-gpio-iomux.md）
+
+### QFN20（HK32F030MF4U6）
+
+1=NRST、2=PA1/EXTCLK1、3=PA2、4=VSS/VSSA、5=VCAP、6=VDD/VDDA、7=PA3、8=PB5/SWCLK/EXTCLK3、9=PB4、10=PC3、
+11=PC4/AIN2、12=PC5/EXTCLK4、13=PC6、14=PC7、15=PD1、16=PD2/AIN4、17=PD3/AIN3、18=PD4、19=PD5/SWDIO/AIN0、20=PD6/AIN1
+
+## 3. HK32F030M 开发板 v2.01 速查（原理图）
+
+### 3.1 板载资源
+
+| 资源 | 引脚 | 说明 | 资源 | 引脚 | 说明 |
+|---|---|---|---|---|---|
+| LED1 | PD1 | 低电平亮 | KEY1 | PC4 | 按下接地 |
+| LED2 | PC7 | 低电平亮 | KEY2 | PA1 | 按下接地 |
+| LED3 | PA2 | 低电平亮 | 蜂鸣器 BZ | PC3 | 经 2N3904 驱动（AF6 可硬件 BEEP） |
+| USART1_TX | PA3 | 接 CH340G（USB 串口） | SPI1_SCK | PD3 | |
+| USART1_RX | PD6 | 接 CH340G | SPI1_MISO | PB4 | |
+| ADC_AIN4 | PD2 | 电位器 VR1 分压 | SPI1_MOSI | PD4 | |
+| I2C1_SCL | PC6 | 板载 HK24C02 EEPROM | SPI1_CS | PD7 | 板载 HK25Q64 SPI Flash |
+| I2C1_SDA | PC5 | 板载 HK24C02（A0~A2=GND，地址 0xA0） | SWD | PD5=SWDIO PB5=SWCLK | J-Link/DAP 均可 |
+| NRST | - | 按键 RESET + 1nF 电容 | 电源 | VDD 3.3V（CH340 供电或 LM1117-3.3） | |
+
+### 3.2 注意
+
+- CH340G 板载 USB 串口（IC5），TX/RX 交叉接 PA3/PD6
+- SPI Flash HK25Q64 = W25Q64 兼容（DO=PB4/MISO、DI=PD4/MOSI、CLK=PD3、CS=PD7）
+- EEPROM HK24C02 = AT24C02 兼容（A0/A1/A2 接地 → 7bit 地址 0x50，写地址 0xA0）
+- 电位器 VR1 接 PD2（AIN4）做 ADC 演示
+- 扩展排针 J2/J3 引出全部 GPIO（见原理图标注）
+
+## 4. 复位/时钟相关引脚注意
+
+- NRST：外部复位输入，内部有滤波 + 40µs 最小脉冲；NRST/PA0 复用由 IOMUX NRST_PA0_SEL 决定（仅上电可改，需先写 NRST_PIN_KEY=0x5AE1；改后建议外部上拉）
+- PB5（SWCLK）复位为下拉、PD5（SWDIO）复位为上拉——不要在这两个脚做默认高电平输出的设计
+- VCAP 脚（TSSOP16/SON8 的 PD7 复用、TSSOP20/QFN20 为独立脚）需按数据手册接电容（开发板 C1=0.1µF）

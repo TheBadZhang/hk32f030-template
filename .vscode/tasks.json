@@ -1,0 +1,81 @@
+{
+    // See https://go.microsoft.com/fwlink/?LinkId=733558
+    // for the documentation about the tasks.json format
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build all",
+            "type": "shell",
+            "command": "xmake",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "clean, build all",
+            "type": "shell",
+            "command": "xmake -r -y",
+            "problemMatcher": []
+        },
+        {
+            "label": "configure (pyocd)",
+            "type": "shell",
+            "command": "xmake f -p cross -a arm -m debug --device=HK32F030MF4P6 --cross=arm-none-eabi- --sdk=D:/Users/tbz/scoop/apps/gcc-arm-none-eabi/current --flasher=pyocd -y",
+            "problemMatcher": []
+        },
+        {
+            "label": "build app",
+            "type": "shell",
+            "command": "xmake build app",
+            "problemMatcher": []
+        },
+        {
+            "label": "flash app",
+            "type": "shell",
+            "command": "& 'D:/Users/tbz/scoop/apps/miniconda3/current/Scripts/pyocd.exe' flash -t hk32f030mf4p6 --pack '${workspaceFolder}/misc/HKMicroChip.HK32F030xMxx_DFP.1.0.17.pack' -f 1000000 '${workspaceFolder}/build/bin/app/app.hex'",
+            // & 调用运算符是 PowerShell 语法，强制指定 PowerShell 执行
+            "options": {
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-NonInteractive", "-Command"]
+                }
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "kill stray pyocd",
+            "type": "shell",
+            // 杀掉残留的 pyocd 僵尸进程（占用 3333/4444 端口会导致 gdbserver 启动失败）
+            "command": "Get-CimInstance Win32_Process -Filter \"Name='python.exe'\" | Where-Object { $_.CommandLine -match 'pyocd' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Start-Sleep -Milliseconds 300; echo 'stray pyocd cleaned'",
+            "options": {
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-NonInteractive", "-Command"]
+                }
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "debug prep app",
+            "type": "shell",
+            "command": "echo Preparing debug session...",
+            "dependsOn": ["kill stray pyocd", "build app", "flash app"],
+            "dependsOrder": "sequence",
+            "problemMatcher": []
+        },
+        {
+            "label": "build example",
+            "type": "shell",
+            "command": "xmake build 25_internal_flash",
+            "problemMatcher": []
+        },
+        {
+            "label": "clean",
+            "type": "shell",
+            "command": "xmake c -y",
+            "problemMatcher": []
+        }
+    ]
+}
