@@ -13,6 +13,9 @@
   */
 
 #include "bsp_ch455g.h"
+#include "bsp_delay.h"
+
+#include <stdio.h>
 
 /* 软件显示缓冲区：s_led[0]~s_led[3] 对应 DIG0~DIG3，
    位 0~6 对应 SEG0~SEG6（7 段模式下 SEG7 用于中断，不使用） */
@@ -23,6 +26,25 @@ static volatile uint8_t s_key_event = 0;
 
 /* 伪随机数种子 */
 static uint32_t s_rng_seed = 0x5A5A1234;
+
+/* ==================== 物理 LED 映射表 ====================
+ * 硬件布局：2 行 × 14 列 = 28 颗 LED（列 0~13，行 1~2）
+ * 实测接线映射（逻辑 dig/seg → 物理 列,行）：
+ *   DIG0: seg0~6 → 列7~10（seg6 在 列10,行1）
+ *   DIG1: seg6~0 → 列0~3（seg0 在 列3,行1）
+ *   DIG2: seg0~6 → 列13~10（seg0 在 列13,行2）
+ *   DIG3: seg0~6 → 列3~6（seg0 在 列3,行2）
+ * 物理序号 idx = 列×2 + (行-1)，即按列从左到右、每列上行→下行排列
+ * 以下两个表：idx → (dig, seg)
+ */
+static const uint8_t s_led_dig_map[28] = {
+  1,1,1,1,1,1,1, 3,3,3,3,3,3,3,   /* idx 0~13：列 0~6 */
+  0,0,0,0,0,0,0, 2,2,2,2,2,2,2    /* idx 14~27：列 7~13 */
+};
+static const uint8_t s_led_seg_map[28] = {
+  6,5,4,3,2,1,0, 0,1,2,3,4,5,6,   /* idx 0~13 */
+  0,1,2,3,4,5,6, 6,5,4,3,2,1,0    /* idx 14~27 */
+};
 
 /* ============================ 底层宏定义 ================================= */
 #define CH455G_SCL_H  GPIO_SetBits(CH455G_SCL_GPIO_PORT, CH455G_SCL_GPIO_PIN)
@@ -179,6 +201,43 @@ static uint32_t CH455G_Rng(void)
 
 /* ============================ 对外接口 =================================== */
 /**
+  * @brief  总线释放序列：SCL 翻转 9 个脉冲，让 CH455 复位接收状态机
+  * @note   上电后 CH455 可能处于未知/中间状态，先给 9 个时钟脉冲
+  *         再发启动信号，确保后续命令被正确识别（标准 I2C 总线恢复法）
+  * @param  无
+  * @retval 无
+  */
+static void CH455G_BusRelease(void)
+{
+  uint8_t i;
+
+  /* SDA 释放（由 CH455 驱动，上拉为高） */
+  CH455G_SDA_IN();
+  /* SCL 空闲高 */
+  CH455G_SCL_H;
+  CH455G_Delay();
+
+  /* 9 个 SCL 脉冲：若 CH455 正在输出数据会释放 SDA，回到空闲态 */
+  for (i = 0; i < 9; i++)
+  {
+    CH455G_SCL_H;
+    CH455G_Delay();
+    CH455G_SCL_L;
+    CH455G_Delay();
+  }
+
+  /* 发停止条件：SCL 高期间 SDA 上升沿，确保总线回到空闲 */
+  CH455G_SCL_L;
+  CH455G_SDA_OUT();
+  CH455G_SDA_L;
+  CH455G_Delay();
+  CH455G_SCL_H;
+  CH455G_Delay();
+  CH455G_SDA_H;
+  CH455G_Delay();
+}
+
+/**
   * @brief  初始化 GPIO + 设置系统参数（7 段模式 + 亮度 8/8 + 使能）
   * @note   CH455G 为 SOP16 无 INT# 引脚，必须使用 7 段模式，
   *         此时 SEG7 引脚用作按键中断输出
@@ -210,6 +269,9 @@ void CH455G_Init(void)
   CH455G_SCL_H;
   CH455G_SDA_OUT();
   CH455G_SDA_H;
+
+  /* 总线释放：确保 CH455 处于空闲接收态（上电后首次通信前执行） */
+  CH455G_BusRelease();
 
   /* 7 段模式 + 亮度 8/8 + 显示/键盘使能 */
   CH455G_WriteCmd(CH455G_CMD_SYS_PARAM, CH455G_SYS_7SEG_FULL);
@@ -305,6 +367,22 @@ void CH455G_SetLed(uint8_t dig, uint8_t seg, uint8_t on)
 }
 
 /**
+  * @brief  按物理位置点亮第 idx 颗 LED（idx = 0~27）
+  * @note   物理布局 2 行×14 列：idx = 列×2 + (行-1)，
+  *         即按列从左到右、每列上行→下行顺序排列
+  * @param  idx：0~27
+  * @retval 无
+  */
+void CH455G_LedOn(uint8_t idx)
+{
+  if (idx >= 28)
+  {
+    return;
+  }
+  CH455G_SetLed(s_led_dig_map[idx], s_led_seg_map[idx], 1);
+}
+
+/**
   * @brief  清除全部 LED（4 个数据寄存器写 0）
   * @param  无
   * @retval 无
@@ -352,7 +430,7 @@ void CH455G_RandomLight2(void)
 {
   uint8_t pos1, pos2;
 
-  /* 0~27 对应 (dig, seg)：pos = dig*7 + seg */
+  /* 0~27 对应物理序号（按列从左到右、每列上行→下行） */
   pos1 = (uint8_t)(CH455G_Rng() % 28);
   pos2 = (uint8_t)(CH455G_Rng() % 28);
   if (pos1 == pos2)
@@ -362,8 +440,8 @@ void CH455G_RandomLight2(void)
 
   /* 先熄灭全部，再点亮两颗 */
   CH455G_Clear();
-  CH455G_SetLed(pos1 / 7, pos1 % 7, 1);
-  CH455G_SetLed(pos2 / 7, pos2 % 7, 1);
+  CH455G_LedOn(pos1);
+  CH455G_LedOn(pos2);
 }
 
 /**
@@ -393,6 +471,7 @@ void CH455G_EXTI_Handler(void)
   if (EXTI_GetITStatus(CH455G_INT_EXTI_LINE) != RESET)
   {
     /* 读按键代码（读操作后 SEG7 恢复高电平，中断自动清除） */
+    // printf("int trigger\n");
     s_key_event = CH455G_ReadKey();
     /* 清除 EXTI 中断标志 */
     EXTI_ClearITPendingBit(CH455G_INT_EXTI_LINE);
@@ -409,6 +488,122 @@ uint8_t CH455G_GetKeyEvent(void)
   uint8_t key = s_key_event;
   s_key_event = 0;
   return key;
+}
+
+/**
+  * @brief  CH455G 自检：循环测试写/读链路是否正常
+  * @note   写链路：LED 全亮→全灭→DIG0~3 逐位点亮（肉眼观察 28 颗 LED）
+  *         读链路：连续读按键代码打印返回值；随后提示按键，轮询 5s
+  *         判断：
+  *           - LED 不亮 → 写命令未生效（SCL/SDA 时序或 CH455 未响应）
+  *           - 读回值恒定且按键不变 → 读链路断（SDA 读不到数据）
+  *           - 按键返回对应键码 → 读写链路均正常
+  * @note   自检会阻塞调用者约 8 秒；测试中读操作会清除 SEG7 中断，
+  *         测试结束后 EXTI 中断机制恢复正常
+  * @param  无
+  * @retval 无
+  */
+void CH455G_SelfTest(void)
+{
+  uint8_t i;
+  uint8_t key;
+
+  /* ⚠️ RTT 上行缓冲仅 256B：打印必须精简，否则缓冲溢出吞掉输出 */
+  printf("\r\n[CH455G] self-test\r\n");
+
+  /* ---- [1] 写链路：按物理顺序逐颗点亮（idx 0→27，每颗 300ms） ---- */
+  printf("[W] physical scan 0..27 (300ms each)...\r\n");
+  for (i = 0; i < 28; i++)
+  {
+    CH455G_Clear();
+    CH455G_LedOn(i);
+    printf("%u,", (unsigned int)i);
+    delay_ms(300);
+  }
+  CH455G_Clear();
+  printf("\r\n");
+
+  /* ---- [2] 写链路诊断：全亮分两行（idx 偶=行1, 奇=行2） ---- */
+  printf("[W] row1 (even idx) 1s...\r\n");
+  CH455G_Clear();
+  for (i = 0; i < 28; i += 2)
+  {
+    CH455G_LedOn(i);
+  }
+  delay_ms(1000);
+  CH455G_Clear();
+
+  printf("[W] row2 (odd idx) 1s...\r\n");
+  for (i = 1; i < 28; i += 2)
+  {
+    CH455G_LedOn(i);
+  }
+  delay_ms(1000);
+  CH455G_Clear();
+
+  /* 28 颗全亮（LedOn 方式，与 row1/row2 等效的软件路径） */
+  printf("[W] all-28 via LedOn 1s...\r\n");
+  for (i = 0; i < 28; i++)
+  {
+    CH455G_LedOn(i);
+  }
+  delay_ms(1000);
+  CH455G_Clear();
+
+  /* 全亮确认：4 个 DIG 同时亮，应看到 28 颗 */
+  printf("[W] all-ON 0x7F 1s...\r\n");
+  for (i = 0; i < 4; i++)
+  {
+    CH455G_WriteData(i, 0x7F);
+  }
+  delay_ms(1000);
+  CH455G_Clear();
+
+  /* 低亮度全亮：验证是否电流问题（4/8 亮度，电流减半） */
+  printf("[W] all-ON 0x7F @brightness 4/8 1s...\r\n");
+  CH455G_SetBrightness(4);
+  for (i = 0; i < 4; i++)
+  {
+    CH455G_WriteData(i, 0x7F);
+  }
+  delay_ms(1000);
+  CH455G_Clear();
+  CH455G_SetBrightness(8);   /* 恢复 8/8 */
+
+  printf("[W] done\r\n");
+
+  /* ---- [2] 读链路：连续读 4 次打印返回值（一行） ---- */
+  printf("[R]");
+  for (i = 0; i < 4; i++)
+  {
+    key = CH455G_ReadKey();
+    printf(" %02X", (unsigned int)key);
+    delay_ms(200);
+  }
+  printf("\r\n");
+
+  /* ---- [3] 按键测试：等待按键按下（按任意键后打印键码并结束） ---- */
+  printf("[K] press ANY key now (waiting)...\r\n");
+  {
+    uint32_t wait_ms = 300000;   /* 最长等 30s */
+    while (wait_ms > 0)
+    {
+      key = CH455G_ReadKey();
+      if (key & 0x40)   /* 位6=1 → 按下 */
+      {
+        printf("  [OK] KEY=0x%02X pressed\r\n", (unsigned int)key);
+        break;
+      }
+      delay_ms(10);
+      wait_ms -= 10;
+    }
+    if (wait_ms == 0)
+    {
+      printf("  [FAIL] no key in 30s (idle code=0x%02X)\r\n", (unsigned int)key);
+    }
+  }
+
+  printf("[CH455G] done\r\n");
 }
 
 /*********************************************END OF FILE**********************/

@@ -65,11 +65,13 @@ void     CH455G_Init(void);                    /* 初始化 GPIO + 7 段模式�
 void     CH455G_INT_Config(void);              /* 配置 PC3 EXTI 下降沿中断 */
 void     CH455G_WriteData(uint8_t dig, uint8_t data);  /* 写字数据到指定 DIG */
 void     CH455G_SetLed(uint8_t dig, uint8_t seg, uint8_t on); /* 单颗 LED 控制 */
+void     CH455G_LedOn(uint8_t idx);      /* 按物理顺序点亮第 idx 颗（0~27） */
 void     CH455G_Clear(void);                   /* 清除全部 LED */
 void     CH455G_SetBrightness(uint8_t level);  /* 亮度 1~8（8=最亮默认） */
 void     CH455G_RandomLight2(void);            /* 随机点亮 2 颗 LED */
 uint8_t  CH455G_ReadKey(void);                 /* 读按键代码（读操作清中断） */
 void     CH455G_EXTI_Handler(void);            /* EXTI3 中断处理（读按键） */
 uint8_t  CH455G_GetKeyEvent(void);             /* 获取按键事件（非阻塞） */
+void     CH455G_SelfTest(void);                /* 自检：循环测试写/读链路 */
 
 #endif /* __BSP_CH455G_H */

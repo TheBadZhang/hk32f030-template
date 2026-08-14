@@ -362,7 +362,7 @@ end
 -- ============================================================================
 -- 应用模板
 -- ============================================================================
-sdk_firmware("app", "app", nil, nil, {"UART_PORT_TX_PD1"})
+sdk_firmware("template", "template", nil, nil, {"UART_PORT_TX_PD1"})
 
 -- ============================================================================
 -- 参考例程（对应官方例程 01~26）
@@ -409,3 +409,5 @@ sdk_firmware("30_internal_eeprom", "examples/30_internal_eeprom") -- 内部 EEPR
 --           -kernel build/bin/99_qemu/99_qemu.bin
 -- ============================================================================
 sdk_firmware("99_qemu", "examples/99_qemu", "hk32f030m_qemu.ld", nil, {"HK32F030M_QEMU"})
+
+sdk_firmware("100_mini_recorder", "examples/100_mini_recorder", "hk32f030m_qemu.ld", nil, {"UART_PORT_TX_PD1"})
