@@ -19,7 +19,10 @@
 /* 串口 1 - USART1 */
 #define DEBUG_USARTx        USART1
 #define DEBUG_USART_CLK     RCC_APB2Periph_USART1
+/* 波特率（可被编译宏覆盖：xmake -DDEBUG_USART_BAUDRATE=1000000） */
+#ifndef DEBUG_USART_BAUDRATE
 #define DEBUG_USART_BAUDRATE 115200
+#endif
 
 /* 串口引脚选择：
    默认 TX=A3(RX=D6)；若定义 UART_PORT_TX_A3_RX_B4 则 RX=PB4(AF4)；

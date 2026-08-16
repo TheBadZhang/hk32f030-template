@@ -2,11 +2,11 @@
   ******************************************************************************
   * @file    hk32f030m_flash.h
   * @author  Rakan.Z/laura.C
-  * @version V1.0  
+  * @version V1.0
   * @brief   API file of flash module
-  * @changelist  
+  * @changelist
   ******************************************************************************
-  */ 
+  */
 
 
 /* Define to prevent recursive inclusion -------------------------------------*/
@@ -23,7 +23,7 @@
 
 /* Exported types ------------------------------------------------------------*/
 
-/** FLASH Status  */ 
+/** FLASH Status  */
 typedef enum
 {
   FLASH_BUSY = 1,
@@ -34,13 +34,13 @@ typedef enum
 }FLASH_Status;
 
 /* Exported constants --------------------------------------------------------*/
-  
 
-/** FLASH_Latency   */ 
+
+/** FLASH_Latency   */
 #define FLASH_Latency_0                ((uint32_t)0x00000000)      /*HCLK=16Mhz*/
 #define FLASH_Latency_1                ((uint32_t)0x00000001)      /*16Mhz<HCLK<=32Mhz*/
 #define FLASH_Latency_2                ((uint32_t)0x00000002)      /*32Mhz<HCLK<=48Mhz*/
-#define FLASH_Latency_3                ((uint32_t)0x00000003)     
+#define FLASH_Latency_3                ((uint32_t)0x00000003)
 
 
 #define IS_FLASH_LATENCY(LATENCY) (((LATENCY) == FLASH_Latency_0) || \
@@ -50,7 +50,7 @@ typedef enum
 
 
 
-/**  FLASH_Interrupts   */   
+/**  FLASH_Interrupts   */
 #define FLASH_IT_EOP                   FLASH_CR_EOPIE  /*!< End of programming interrupt source */
 #define FLASH_IT_ERR                   FLASH_CR_ERRIE  /*!< Error interrupt source */
 #define IS_FLASH_IT(IT) ((((IT) & (uint32_t)0xFFFFEBFF) == 0x00000000) && (((IT) != 0x00000000)))
@@ -109,12 +109,12 @@ typedef enum
 #define OB_WRP_None                ((uint32_t)0x00000000) /*!< Write protection of none */
 
 
-/**  FLASH_Option_Bytes_Read_Protection   */ 
+/**  FLASH_Option_Bytes_Read_Protection   */
 
-/**  FLASH_Read Protection Level   */ 
+/**  FLASH_Read Protection Level   */
 #define OB_RDP_Level_0   ((uint8_t)0xAA)
 #define OB_RDP_Level_1   ((uint8_t)0xBB)
-/*#define OB_RDP_Level_2   ((uint8_t)0xCC)*/ /* Warning: When enabling read protection level 2 
+/*#define OB_RDP_Level_2   ((uint8_t)0xCC)*/ /* Warning: When enabling read protection level 2
                                                 it's no more possible to go back to level 1 or 0 */
 
 #define IS_OB_RDP(LEVEL) (((LEVEL) == OB_RDP_Level_0)||\
@@ -141,7 +141,7 @@ typedef enum
   * @}
   */
  /**
-  * @brief  Macro used by the assert function in order to check the different 
+  * @brief  Macro used by the assert function in order to check the different
   *         sensitivity values for the option bytes Address
   */
 
@@ -150,19 +150,19 @@ typedef enum
 
 #define IS_OB_DATA_ADDRESS(ADDRESS)  (((ADDRESS) >= OPTION_BYTE_START_DATA1_ADDRESS) && \
     ((ADDRESS) <= OPTION_BYTE_END_DATA1_ADDRESS))
-  
- 
-  
-/**  FLASH_Flags   */ 
+
+
+
+/**  FLASH_Flags   */
 
 #define FLASH_FLAG_BSY                 FLASH_SR_BSY     /*!< FLASH Busy flag */
 #define FLASH_FLAG_WRPERR              FLASH_SR_WRPERR  /*!< FLASH Write protected error flag */
 #define FLASH_FLAG_EOP                 FLASH_SR_EOP     /*!< FLASH End of Programming flag */
- 
+
 #define IS_FLASH_CLEAR_FLAG(FLAG) ((((FLAG) & (uint32_t)0xFFFFFFCB) == 0x00000000) && ((FLAG) != 0x00000000))
 #define IS_FLASH_GET_FLAG(FLAG)  (((FLAG) == FLASH_FLAG_BSY) || ((FLAG) == FLASH_FLAG_WRPERR) || ((FLAG) == FLASH_FLAG_EOP))
 
-/** FLASH_Timeout_definition   */ 
+/** FLASH_Timeout_definition   */
 #define FLASH_ER_PRG_TIMEOUT         ((uint32_t)0x000B0000)
 
 
@@ -184,15 +184,15 @@ typedef enum
 #define FLASH_WRProt_Pages52to55	   OB_WRP_Pages52to55
 #define FLASH_WRProt_Pages56to59	   OB_WRP_Pages56to59
 #define FLASH_WRProt_Pages60to63	   OB_WRP_Pages60to63
-#define FLASH_WRProt_Pages64to67         OB_WRP_Pages64to67  
-#define FLASH_WRProt_Pages68to71         OB_WRP_Pages68to71  
-#define FLASH_WRProt_Pages72to75         OB_WRP_Pages72to75  
-#define FLASH_WRProt_Pages76to79  	     OB_WRP_Pages76to79  
-#define FLASH_WRProt_Pages80to83  	     OB_WRP_Pages80to83  
-#define FLASH_WRProt_Pages84to87  	     OB_WRP_Pages84to87  
-#define FLASH_WRProt_Pages88to91  	     OB_WRP_Pages88to91  
-#define FLASH_WRProt_Pages92to95  	     OB_WRP_Pages92to95  
-#define FLASH_WRProt_Pages96to99  	     OB_WRP_Pages96to99  
+#define FLASH_WRProt_Pages64to67         OB_WRP_Pages64to67
+#define FLASH_WRProt_Pages68to71         OB_WRP_Pages68to71
+#define FLASH_WRProt_Pages72to75         OB_WRP_Pages72to75
+#define FLASH_WRProt_Pages76to79  	     OB_WRP_Pages76to79
+#define FLASH_WRProt_Pages80to83  	     OB_WRP_Pages80to83
+#define FLASH_WRProt_Pages84to87  	     OB_WRP_Pages84to87
+#define FLASH_WRProt_Pages88to91  	     OB_WRP_Pages88to91
+#define FLASH_WRProt_Pages92to95  	     OB_WRP_Pages92to95
+#define FLASH_WRProt_Pages96to99  	     OB_WRP_Pages96to99
 #define FLASH_WRProt_Pages100to103	     OB_WRP_Pages100to103
 #define FLASH_WRProt_Pages104to107	     OB_WRP_Pages104to107
 #define FLASH_WRProt_Pages108to111	     OB_WRP_Pages108to111
@@ -207,8 +207,8 @@ typedef enum
 
 /* Exported macro ------------------------------------------------------------*/
 /* Exported functions ------------------------------------------------------- */
-  
- 
+
+
 /* FLASH Interface configuration functions ************************************/
 void FLASH_SetLatency(uint32_t FLASH_Latency);
 
@@ -250,7 +250,7 @@ FLASH_Status EEPROM_EraseByte(uint32_t Address);
 FLASH_Status EEPROM_ProgramByte(uint32_t Address, uint8_t Data);
 
 
-void Sys_GetDevice64BitUID(uint32_t *UID);
+void Sys_GetDevice64BitUID(uint32_t *uid);
 
 #ifdef __cplusplus
 }

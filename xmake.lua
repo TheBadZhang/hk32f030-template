@@ -158,6 +158,8 @@ function sdk_firmware(name, srcdir, ldscript, exclude, extra_defines)
         add_files("sdk/third_party/rtt/SEGGER_RTT_printf.c")
         add_files("sdk/third_party/fifo/fifo.c")
         add_files(path.join(os.projectdir(), srcdir, "*.c"))
+
+        add_includedirs("./sdk/third_party")
         -- 排除指定的 SDK bsp 源文件（如 syscalls.c → semihost.c）
         if exclude then
             for _, f in ipairs(exclude) do
@@ -411,3 +413,8 @@ sdk_firmware("30_internal_eeprom", "examples/30_internal_eeprom") -- 内部 EEPR
 sdk_firmware("99_qemu", "examples/99_qemu", "hk32f030m_qemu.ld", nil, {"HK32F030M_QEMU"})
 
 sdk_firmware("100_mini_recorder", "examples/100_mini_recorder", "hk32f030m_qemu.ld", nil, {"UART_PORT_TX_PD1"})
+-- 101_mini_recorder2：真实硬件（按键=GPIO）。RAM 实测 4KB（网上资料 2KB 有误），
+-- 改用 16k_flash_4k_ram 链接脚本（4K SRAM），串口 1Mbps，可用 --enable_adc_test=y 切纯 ADC 测试
+sdk_firmware("101_mini_recorder2", "examples/101_mini_recorder2", "hk32f030m_flash_16k_4k.ld", nil,
+             {"UART_PORT_TX_PD1", "DEBUG_USART_BAUDRATE=1000000"})
+

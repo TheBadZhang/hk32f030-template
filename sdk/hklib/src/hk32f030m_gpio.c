@@ -1,16 +1,16 @@
 /**
   ******************************************************************************
-  * @file    hk32f030m_gpio.c 
+  * @file    hk32f030m_gpio.c
  * @author  Rakan.z
-  * @version V1.0  
-  ****************************************************************************** 
+  * @version V1.0
+  ******************************************************************************
   */
 
 /* Includes ------------------------------------------------------------------*/
 #include "hk32f030m_gpio.h"
 #include "hk32f030m_rcc.h"
 
-/** @defgroup GPIO 
+/** @defgroup GPIO
   * @brief GPIO driver modules
   * @{
   */
@@ -22,7 +22,7 @@
 /* Private function prototypes -----------------------------------------------*/
 /* Private functions ---------------------------------------------------------*/
 
-/** @defgroup GPIO_Private_Functions 
+/** @defgroup GPIO_Private_Functions
   * @{
   */
 
@@ -39,9 +39,9 @@
   */
 
 /**
-  * @brief  Deinitializes the GPIOx peripheral registers to their default reset 
+  * @brief  Deinitializes the GPIOx peripheral registers to their default reset
   *         values.
-  * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral.  
+  * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral.
   * @retval None
   */
 void GPIO_DeInit(GPIO_TypeDef* GPIOx)
@@ -75,9 +75,9 @@ void GPIO_DeInit(GPIO_TypeDef* GPIOx)
 }
 
 /**
-  * @brief  Initializes the GPIOx peripheral according to the specified 
+  * @brief  Initializes the GPIOx peripheral according to the specified
   *         parameters in the GPIO_InitStruct.
-  * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral. 
+  * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral.
   * @param  GPIO_InitStruct: pointer to a GPIO_InitTypeDef structure that contains
   *         the configuration information for the specified GPIO peripheral.
   * @retval None
@@ -144,7 +144,7 @@ void GPIO_Init(GPIO_TypeDef* GPIOx, GPIO_InitTypeDef* GPIO_InitStruct)
 
 /**
   * @brief  Fills each GPIO_InitStruct member with its default value.
-  * @param  GPIO_InitStruct: pointer to a GPIO_InitTypeDef structure which will 
+  * @param  GPIO_InitStruct: pointer to a GPIO_InitTypeDef structure which will
   *         be initialized.
   * @retval None
   */
@@ -197,10 +197,10 @@ void GPIO_PinLockConfig(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
 /** @defgroup GPIO_Group2 GPIO Read and Write
  *  @brief   GPIO Read and Write
  *
-@verbatim   
+@verbatim
  ===============================================================================
                       ##### GPIO Read and Write #####
- ===============================================================================  
+ ===============================================================================
 
 @endverbatim
   * @{
@@ -211,7 +211,7 @@ void GPIO_PinLockConfig(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
   * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral.
   * @param  GPIO_Pin: specifies the port bit to read.
   * @note   This parameter can be GPIO_Pin_x where x can be:
-  *          (0..15) for GPIOA, GPIOB, GPIOC, for GPIOD 
+  *          (0..15) for GPIOA, GPIOB, GPIOC, for GPIOD
   * @retval The input port pin value.
   */
 uint8_t GPIO_ReadInputDataBit(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
@@ -235,7 +235,7 @@ uint8_t GPIO_ReadInputDataBit(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
 
 /**
   * @brief  Reads the specified input port pin.
-  * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral.   
+  * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral.
   * @retval The input port pin value.
   */
 uint16_t GPIO_ReadInputData(GPIO_TypeDef* GPIOx)
@@ -248,10 +248,10 @@ uint16_t GPIO_ReadInputData(GPIO_TypeDef* GPIOx)
 
 /**
   * @brief  Reads the specified output data port bit.
-  * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral. 
+  * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral.
   * @param  GPIO_Pin: Specifies the port bit to read.
   * @note   This parameter can be GPIO_Pin_x where x can be:
-  *          (0..15) for GPIOA, GPIOB, GPIOC, for GPIOD 
+  *          (0..15) for GPIOA, GPIOB, GPIOC, for GPIOD
   * @retval The output port pin value.
   */
 uint8_t GPIO_ReadOutputDataBit(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
@@ -276,7 +276,7 @@ uint8_t GPIO_ReadOutputDataBit(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
 /**
   * @brief  Reads the specified GPIO output data port.
   * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral.
-    
+
   * @retval GPIO output data port value.
   */
 uint16_t GPIO_ReadOutputData(GPIO_TypeDef* GPIOx)
@@ -289,10 +289,10 @@ uint16_t GPIO_ReadOutputData(GPIO_TypeDef* GPIOx)
 
 /**
   * @brief  Sets the selected data port bits.
-  * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral. 
+  * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral.
   * @param  GPIO_Pin: specifies the port bits to be written.
   * @note   This parameter can be GPIO_Pin_x where x can be:
-  *          (0..15) for GPIOA, GPIOB, GPIOC, for GPIOD 
+  *          (0..15) for GPIOA, GPIOB, GPIOC, for GPIOD
   * @retval None
   */
 void GPIO_SetBits(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
@@ -309,7 +309,7 @@ void GPIO_SetBits(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
   * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral.
   * @param  GPIO_Pin: specifies the port bits to be written.
   * @note   This parameter can be GPIO_Pin_x where x can be:
-  *          (0..15) for GPIOA, GPIOB, GPIOC, for GPIOD 
+  *          (0..15) for GPIOA, GPIOB, GPIOC, for GPIOD
   * @retval None
   */
 void GPIO_ResetBits(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
@@ -330,7 +330,7 @@ void GPIO_ResetBits(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin)
   *            @arg Bit_RESET: to clear the port pin
   *            @arg Bit_SET: to set the port pin
   * @note   This parameter can be GPIO_Pin_x where x can be:
-  *          (0..15) for GPIOA, GPIOB, GPIOC, for GPIOD 
+  *          (0..15) for GPIOA, GPIOB, GPIOC, for GPIOD
   * @retval None
   */
 void GPIO_WriteBit(GPIO_TypeDef* GPIOx, uint16_t GPIO_Pin, BitAction BitVal)
@@ -394,10 +394,10 @@ void GPIO_Toggle(GPIO_TypeDef* GPIOx , uint16_t GPIO_Pin)
 /** @defgroup GPIO_Group3 GPIO Alternate functions configuration functions
  *  @brief   GPIO Alternate functions configuration functions
  *
-@verbatim   
+@verbatim
  ===============================================================================
           ##### GPIO Alternate functions configuration functions #####
- ===============================================================================  
+ ===============================================================================
 
 @endverbatim
   * @{
@@ -407,11 +407,11 @@ void GPIO_Toggle(GPIO_TypeDef* GPIOx , uint16_t GPIO_Pin)
   * @brief  selects the pin to used as Alternate function.
   * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral.
   * @param  GPIO_PinSource: specifies the pin for the Alternate function.
-  *          This parameter can be GPIO_PinSourcex where x can be (0..15) for GPIOA, GPIOB,GPIOB, GPIOD  
+  *          This parameter can be GPIO_PinSourcex where x can be (0..15) for GPIOA, GPIOB,GPIOB, GPIOD
   * @param  GPIO_AF: selects the pin to used as Alternate function.
   *          This parameter can be one of the following value:
   *            @arg GPIO_AF_0: (I2C1_WD)I2C1_SMBA, I2C1_SCL, SWCLK_I2C1_SDA, I2C1_SDA, SWDIO
-  *            @arg GPIO_AF_1: (USART1)USART1_TX, USART1_RX, USART1_CK 
+  *            @arg GPIO_AF_1: (USART1)USART1_TX, USART1_RX, USART1_CK
   *            @arg GPIO_AF_2: (SPI)SPI1_SCK, SPI1_NSS, SPI1_MISO, SPI1_NSS, SPI1_MOSI
   *            @arg GPIO_AF_3: (TIM1)TIM1_BKIN, TIM1_CH1N, TIM1_CH2N, TIM1_CH3N,TIM1_CH3_CH1N,TIM1_CH4_CH2N, TIM1_ETR,TIM1_CH1,TIM1_CH2,TIM1_CH4,
   *                           TIM1_ETR
@@ -421,8 +421,8 @@ void GPIO_Toggle(GPIO_TypeDef* GPIOx , uint16_t GPIO_Pin)
   *            @arg GPIO_AF_7: (ADC1)ADC1_ETR
   * @note   The pin should already been configured in Alternate Function mode(AF)
   *         using GPIO_InitStruct->GPIO_Mode = GPIO_Mode_AF
-  * @note   Refer to the Alternate function mapping table in the device datasheet 
-  *         for the detailed mapping of the system and peripherals'alternate 
+  * @note   Refer to the Alternate function mapping table in the device datasheet
+  *         for the detailed mapping of the system and peripherals'alternate
   *         function I/O pins.
   * @retval None
   */
@@ -441,8 +441,6 @@ void GPIO_PinAFConfig(GPIO_TypeDef* GPIOx, uint16_t GPIO_PinSource, uint8_t GPIO
   GPIOx->AFR[GPIO_PinSource >> 0x03] &= ~((uint32_t)0xF << ((uint32_t)((uint32_t)GPIO_PinSource & (uint32_t)0x07) * 4));
   temp_2 = GPIOx->AFR[GPIO_PinSource >> 0x03] | temp;
   GPIOx->AFR[GPIO_PinSource >> 0x03] = temp_2;
-	
-	
 
 }
 
@@ -450,15 +448,15 @@ void GPIO_PinAFConfig(GPIO_TypeDef* GPIOx, uint16_t GPIO_PinSource, uint8_t GPIO
   * @brief  selects the IOMUX pin to used as Alternate function.
   * @param  GPIOx: where x can be (A, B, C, D) to select the GPIO peripheral.
   * @param  GPIO_PinSource: specifies the pin for the Alternate function.
-  *          This parameter can be GPIO_PinSourcex where x can be (0..15) for GPIOA, GPIOB,GPIOB, GPIOD  
+  *          This parameter can be GPIO_PinSourcex where x can be (0..15) for GPIOA, GPIOB,GPIOB, GPIOD
   * @param  IOMUX_AF: selects the pin to used as Alternate function.
   *          This parameter can be one of the following value:
-  *           GPIOMUX_AF_3_TIM1CH3 
+  *           GPIOMUX_AF_3_TIM1CH3
               GPIOMUX_AF_3_TIM1CH1N
-              GPIOMUX_AF_3_TIM1CH4 
+              GPIOMUX_AF_3_TIM1CH4
               GPIOMUX_AF_3_TIM1CH2N
-							GPIOMUX_AF0_SWCLK         
-							GPIOMUX_AF0_I2C_SDA       
+							GPIOMUX_AF0_SWCLK
+							GPIOMUX_AF0_I2C_SDA
   * @retval None
   */
 
@@ -475,7 +473,7 @@ void GPIO_IOMUX_PinAFConfig(GPIO_TypeDef* GPIOx, uint16_t GPIO_PinSource, uint8_
     if(IOMUX_AF == GPIOMUX_AF0_SWCLK)
     {
       GPIOMUX->PIN_FUNC_SEL |= IOMUX_PB5_SWCLK;
-    } 
+    }
     else if(IOMUX_AF == GPIOMUX_AF0_I2C_SDA)
     {
       GPIOMUX->PIN_FUNC_SEL &= IOMUX_PB5_SWCLK;
@@ -484,7 +482,7 @@ void GPIO_IOMUX_PinAFConfig(GPIO_TypeDef* GPIOx, uint16_t GPIO_PinSource, uint8_
   // select PC3 as TIM1 CH3 or CHIN
   else if((GPIOx == GPIOC)&&(GPIO_PinSource == GPIO_PinSource3))
   {
-    
+
     if(IOMUX_AF == GPIOMUX_AF3_TIM1CH3)
     {
       GPIOMUX->PIN_FUNC_SEL |= IOMUX_PC3_TIM1CH3;
@@ -492,7 +490,7 @@ void GPIO_IOMUX_PinAFConfig(GPIO_TypeDef* GPIOx, uint16_t GPIO_PinSource, uint8_
     else if(IOMUX_AF == GPIOMUX_AF3_TIM1CH1N)
     {
       GPIOMUX->PIN_FUNC_SEL &= IOMUX_PC3_TIM1CH1N;
-    }    
+    }
   }
   // select PC4 as TIM1 CH4 or CH2N
   else if((GPIOx == GPIOC)&&(GPIO_PinSource == GPIO_PinSource4))
@@ -515,35 +513,35 @@ void GPIO_IOMUX_PinAFConfig(GPIO_TypeDef* GPIOx, uint16_t GPIO_PinSource, uint8_
   * @param  eIOMUX_Pinx: where x can be (1 5 6 7 8) to select the GPIO pin.
   * @param  IOMUX_FuncPin: specifies the pin for the Alternate function.
   *          This parameter can be :
-					IOMUX_PD6_SEL_PD6  
-					IOMUX_PD6_SEL_PA1  			
-					IOMUX_PD6_SEL_PD4  			
-					IOMUX_PD6_SEL_PA2  	
-							
-					IOMUX_PB5_SEL_PB5  			
-					IOMUX_PB5_SEL_PA3  			
-					IOMUX_PB5_SEL_PD2  			
-							
-					IOMUX_NRST_SEL_NRST			
-					IOMUX_NRST_SEL_PA0 			
-					IOMUX_NRST_SEL_PB4 			
-							
-					IOMUX_PC4_SEL_PC4  			
-					IOMUX_PC4_SEL_PC5  			
-					IOMUX_PC4_SEL_PC3  			
-					IOMUX_PC4_SEL_PC7  
+					IOMUX_PD6_SEL_PD6
+					IOMUX_PD6_SEL_PA1
+					IOMUX_PD6_SEL_PD4
+					IOMUX_PD6_SEL_PA2
 
-					IOMUX_PD5_SEL_PD5 
+					IOMUX_PB5_SEL_PB5
+					IOMUX_PB5_SEL_PA3
+					IOMUX_PB5_SEL_PD2
+
+					IOMUX_NRST_SEL_NRST
+					IOMUX_NRST_SEL_PA0
+					IOMUX_NRST_SEL_PB4
+
+					IOMUX_PC4_SEL_PC4
+					IOMUX_PC4_SEL_PC5
+					IOMUX_PC4_SEL_PC3
+					IOMUX_PC4_SEL_PC7
+
+					IOMUX_PD5_SEL_PD5
 					IOMUX_PD5_SEL_PD3
 					IOMUX_PD5_SEL_PD1
 					IOMUX_PD5_SEL_PC6
-			 
-  * @note   The IOMUX_FuncPin parameter should from the list of IOMUX_FuncPin 
-  *          1.nrst_pa0_sel can only be powered on reset 
+
+  * @note   The IOMUX_FuncPin parameter should from the list of IOMUX_FuncPin
+  *          1.nrst_pa0_sel can only be powered on reset
   *          2. only when nrst_pin_key [15:0] = 0x5ae1  can be written by nrst_pa0_sel
   *         3. When the cpu changes the value of pkg_pin_sel.nrstpa0_pin_sel or nrst_pa0_sel, the nrst_pin_key [15:0] is reset by the system hardware.
   * @re   None
-  */  
+  */
 void GPIO_IOMUX_ChangePin(IOMUX_PIN eIOMUX_Pinx, uint32_t IOMUX_FuncPin)
 {
      /* Check the parameters */
@@ -564,34 +562,34 @@ void GPIO_IOMUX_ChangePin(IOMUX_PIN eIOMUX_Pinx, uint32_t IOMUX_FuncPin)
         }
       #endif
     break;
-    case IOMUX_PIN2://TSSOP16 
-      #if defined (HK32F030MD4P6)  
+    case IOMUX_PIN2://TSSOP16
+      #if defined (HK32F030MD4P6)
         if((IOMUX_FuncPin == IOMUX_NRST_SEL_PA0)||(IOMUX_FuncPin == IOMUX_NRST_SEL_NRST) )
         {
-           
+
 						GPIOMUX->NRST_PIN_KEY = NRST_PINKEY;
 						GPIOMUX->PKG_PIN_SEL &= IOMUX_NRST_SEL_MASK;//clear select bits(4 3)
 						GPIOMUX->NRST_PIN_KEY = NRST_PINKEY;
 						GPIOMUX->PKG_PIN_SEL |= IOMUX_NRST_SEL_PA0;
-            
+
             if(IOMUX_FuncPin == IOMUX_NRST_SEL_PA0)
             {
               GPIOMUX->NRST_PIN_KEY = NRST_PINKEY;
               GPIOMUX->NRST_PA0_SEL |= (uint32_t)(0x00000001);
-            }          
-            else  
+            }
+            else
             {
               GPIOMUX->NRST_PIN_KEY = NRST_PINKEY;
               GPIOMUX->NRST_PA0_SEL &= (uint32_t)(0x00000000);
-            } 
-                   
+            }
+
         }
       #endif
-    break;  
+    break;
     case IOMUX_PIN5:
        #if defined  HK32F030MJ4M6
         GPIOMUX->PKG_PIN_SEL &= IOMUX_PB5_SEL_MASK;//clear select bits(2 1)
-        GPIOMUX->PKG_PIN_SEL |= IOMUX_FuncPin;     
+        GPIOMUX->PKG_PIN_SEL |= IOMUX_FuncPin;
       #endif
     break;
     case IOMUX_PIN6:
@@ -601,9 +599,9 @@ void GPIO_IOMUX_ChangePin(IOMUX_PIN eIOMUX_Pinx, uint32_t IOMUX_FuncPin)
       #endif
     break;
     case IOMUX_PIN7:
-      #if defined  HK32F030MJ4M6    
+      #if defined  HK32F030MJ4M6
 			if((IOMUX_FuncPin == IOMUX_NRST_SEL_PA0)||(IOMUX_FuncPin == IOMUX_NRST_SEL_NRST))
-        {				
+        {
 						GPIOMUX->NRST_PIN_KEY = NRST_PINKEY;
 						GPIOMUX->PKG_PIN_SEL &= IOMUX_NRST_SEL_MASK;//clear select bits(4 3)
 						GPIOMUX->NRST_PIN_KEY = NRST_PINKEY;
@@ -617,16 +615,16 @@ void GPIO_IOMUX_ChangePin(IOMUX_PIN eIOMUX_Pinx, uint32_t IOMUX_FuncPin)
 						{
 							GPIOMUX->NRST_PIN_KEY = NRST_PINKEY;
 							GPIOMUX->NRST_PA0_SEL &= (uint32_t)(0x00000000);
-						} 
+						}
 				}
         else if(IOMUX_FuncPin == IOMUX_NRST_SEL_PB4)
         {
 					  GPIOMUX->NRST_PIN_KEY = NRST_PINKEY;
             GPIOMUX->PKG_PIN_SEL &= IOMUX_NRST_SEL_MASK;//clear select bits(4 3)
-					
+
 					  GPIOMUX->NRST_PIN_KEY = NRST_PINKEY;
             GPIOMUX->PKG_PIN_SEL |= IOMUX_FuncPin;
-        }        
+        }
     #endif
 
     break;
@@ -637,7 +635,7 @@ void GPIO_IOMUX_ChangePin(IOMUX_PIN eIOMUX_Pinx, uint32_t IOMUX_FuncPin)
       #endif
     break;
     case IOMUX_PIN9:
-      #if defined  HK32F030MD4P6 
+      #if defined  HK32F030MD4P6
         if((IOMUX_FuncPin == IOMUX_PB5_SEL_PB5)||(IOMUX_FuncPin == IOMUX_PB5_SEL_PD2))
         {
           GPIOMUX->PKG_PIN_SEL &= IOMUX_PB5_SEL_MASK;//clear select bits (6 5)
@@ -648,7 +646,7 @@ void GPIO_IOMUX_ChangePin(IOMUX_PIN eIOMUX_Pinx, uint32_t IOMUX_FuncPin)
     case IOMUX_PIN11:
       #if defined HK32F030MF4P6 || defined HK32F030MF4U6
           GPIOMUX->PKG_PIN_SEL &= IOMUX_PB5_SEL_MASK;//clear select bits (6 5)
-          GPIOMUX->PKG_PIN_SEL |= IOMUX_FuncPin;    
+          GPIOMUX->PKG_PIN_SEL |= IOMUX_FuncPin;
       #endif
     break;
     case IOMUX_PIN12:
@@ -661,7 +659,7 @@ void GPIO_IOMUX_ChangePin(IOMUX_PIN eIOMUX_Pinx, uint32_t IOMUX_FuncPin)
       #endif
     break;
     case IOMUX_PIN15:
-      #if defined  HK32F030MD4P6 
+      #if defined  HK32F030MD4P6
         if((IOMUX_FuncPin == IOMUX_PD5_SEL_PD5)||(IOMUX_FuncPin == IOMUX_PD5_SEL_PD1))
         {
           GPIOMUX->PKG_PIN_SEL &= IOMUX_PD5_SEL_MASK;//clear select bits (6 5)
@@ -679,9 +677,9 @@ void GPIO_IOMUX_ChangePin(IOMUX_PIN eIOMUX_Pinx, uint32_t IOMUX_FuncPin)
 
 /**
   * @brief  IOMUX select tim2 channel 1 input source.
-  * @param  TIM2CN1Source:  
+  * @param  TIM2CN1Source:
   *  This parameter can be :
-  *  TIM2_CN1_EXTERNAL 
+  *  TIM2_CN1_EXTERNAL
      TIM2_CN1_HSIDIV
      TIM2_CN1_LSI_128
      TIM2_CN1_EXTERNAL_MAX
@@ -690,11 +688,11 @@ void GPIO_IOMUX_SetTIM2CN1_Source(TIM2_SOURCE TIM2CN1Source)
 {
   /* Check the parameters */
   assert_param(IS_TIM2_SOURCE(TIM2CN1Source));
-  GPIOMUX->TIM2_CH0_IN_SEL = (uint32_t)TIM2CN1Source;    
+  GPIOMUX->TIM2_CH0_IN_SEL = (uint32_t)TIM2CN1Source;
 }
 
 /**
   * @}
   */
 
- 
+
