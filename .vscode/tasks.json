@@ -1,6 +1,10 @@
 {
     // See https://go.microsoft.com/fwlink/?LinkId=733558
     // for the documentation about the tasks.json format
+    //
+    // 说明：xmake 交叉编译配置必须带全 `-p cross -a arm`，否则平台会被重置为 host。
+    // 工具链路径优先取环境变量 HK32_GCC_SDK，未设置时回退到本机默认路径；
+    // 换机器时只需 `setx HK32_GCC_SDK "C:/path/to/gcc-arm-none-eabi/current"`。
     "version": "2.0.0",
     "tasks": [
         {
@@ -20,9 +24,51 @@
             "problemMatcher": []
         },
         {
+            "label": "configure (jlink)",
+            "type": "shell",
+            "command": "$sdk = if ($env:HK32_GCC_SDK) { $env:HK32_GCC_SDK } else { 'C:/Users/lab/scoop/apps/gcc-arm-none-eabi/current' }; xmake f -p cross -a arm -m debug --device=HK32F030MF4P6 --cross=arm-none-eabi- --sdk=$sdk --flasher=jlink -y",
+            "options": {
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-NonInteractive", "-Command"]
+                }
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "configure (jlink-bin)",
+            "type": "shell",
+            "command": "$sdk = if ($env:HK32_GCC_SDK) { $env:HK32_GCC_SDK } else { 'C:/Users/lab/scoop/apps/gcc-arm-none-eabi/current' }; xmake f -p cross -a arm -m debug --device=HK32F030MF4P6 --cross=arm-none-eabi- --sdk=$sdk --flasher=jlink-bin -y",
+            "options": {
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-NonInteractive", "-Command"]
+                }
+            },
+            "problemMatcher": []
+        },
+        {
             "label": "configure (pyocd)",
             "type": "shell",
-            "command": "xmake f -p cross -a arm -m debug --device=HK32F030MF4P6 --cross=arm-none-eabi- --sdk=D:/Users/tbz/scoop/apps/gcc-arm-none-eabi/current --flasher=pyocd -y",
+            "command": "$sdk = if ($env:HK32_GCC_SDK) { $env:HK32_GCC_SDK } else { 'C:/Users/lab/scoop/apps/gcc-arm-none-eabi/current' }; xmake f -p cross -a arm -m debug --device=HK32F030MF4P6 --cross=arm-none-eabi- --sdk=$sdk --flasher=pyocd -y",
+            "options": {
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-NonInteractive", "-Command"]
+                }
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "configure (none)",
+            "type": "shell",
+            "command": "$sdk = if ($env:HK32_GCC_SDK) { $env:HK32_GCC_SDK } else { 'C:/Users/lab/scoop/apps/gcc-arm-none-eabi/current' }; xmake f -p cross -a arm -m debug --device=HK32F030MF4P6 --cross=arm-none-eabi- --sdk=$sdk --flasher=none -y",
+            "options": {
+                "shell": {
+                    "executable": "powershell.exe",
+                    "args": ["-NoProfile", "-NonInteractive", "-Command"]
+                }
+            },
             "problemMatcher": []
         },
         {
@@ -32,10 +78,24 @@
             "problemMatcher": []
         },
         {
-            "label": "flash app",
+            "label": "build example",
             "type": "shell",
-            "command": "& 'D:/Users/tbz/scoop/apps/miniconda3/current/Scripts/pyocd.exe' flash -t hk32f030mf4p6 --pack '${workspaceFolder}/misc/HKMicroChip.HK32F030xMxx_DFP.1.0.17.pack' -f 1000000 '${workspaceFolder}/build/bin/app/app.hex'",
-            // & 调用运算符是 PowerShell 语法，强制指定 PowerShell 执行
+            "command": "xmake build 25_internal_flash",
+            "problemMatcher": []
+        },
+        {
+            "label": "flash app (jlink)",
+            "type": "shell",
+            // 构建并烧录 app（需 J-Link；JLink.exe 默认路径 C:\Program Files\SEGGER\JLink\JLink.exe）
+            "command": "xmake run app",
+            "problemMatcher": []
+        },
+        {
+            "label": "flash 101 bin (jlink)",
+            "type": "shell",
+            // 一条任务完成：切换 jlink-bin（烧裸 bin 到 0x08000000）+ 构建 + 烧录
+            // 101_mini_recorder2 用 16KB/4KB 链接脚本，必须走 bin 方式才能正确写入
+            "command": "$sdk = if ($env:HK32_GCC_SDK) { $env:HK32_GCC_SDK } else { 'C:/Users/lab/scoop/apps/gcc-arm-none-eabi/current' }; xmake f -p cross -a arm -m debug --device=HK32F030MF4P6 --cross=arm-none-eabi- --sdk=$sdk --flasher=jlink-bin -y; xmake run 101_mini_recorder2",
             "options": {
                 "shell": {
                     "executable": "powershell.exe",
@@ -58,17 +118,19 @@
             "problemMatcher": []
         },
         {
-            "label": "debug prep app",
+            "label": "debug prep app (pyocd)",
             "type": "shell",
+            // PyOCD 调试前置：清理残留 pyocd → 构建 app → pyocd 烧录
             "command": "echo Preparing debug session...",
-            "dependsOn": ["kill stray pyocd", "build app", "flash app"],
+            "dependsOn": ["kill stray pyocd", "build app", "debug flash app (pyocd)"],
             "dependsOrder": "sequence",
             "problemMatcher": []
         },
         {
-            "label": "build example",
+            "label": "debug flash app (pyocd)",
             "type": "shell",
-            "command": "xmake build 25_internal_flash",
+            // 需安装 pyocd（pip install pyocd）；如不在 PATH，可把路径写死到下面命令里
+            "command": "pyocd flash -t hk32f030mf4p6 --pack '${workspaceFolder}/misc/HKMicroChip.HK32F030xMxx_DFP.1.0.17.pack' -f 1000000 '${workspaceFolder}/build/bin/app/app.hex'",
             "problemMatcher": []
         },
         {

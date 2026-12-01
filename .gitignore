@@ -1,0 +1,22 @@
+# 构建产物
+build/
+.xmake/
+.vscode/
+
+# 编译器输出
+*.o
+*.obj
+*.elf
+*.bin
+*.hex
+*.map
+*.lst
+*.d
+
+# IDE 本地配置
+.idea/
+*.uvoptx
+*.uvguix
+
+
+picolibc-1.8.12

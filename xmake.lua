@@ -8,9 +8,17 @@
 --   xmake f -p cross -a arm --cross=arm-none-eabi-  设置交叉编译器前缀
 --                                     工具已加入系统 PATH 时可直接生效；
 --                                     也可配合 --sdk=<工具链根目录> 指定查找路径
---   xmake                            构建全部目标（app + 全部例程，各目标直接编译全部 SDK 源码）
+--   xmake                            构建全部目标（app + template + 44 个例程 = 46 个固件目标：
+--                                    官方 01~30、31_sigma_delta_dac、33~42
+--                                    原厂功能移植例程、99_qemu、100/101_mini_recorder）
 --   xmake <target>                   构建单个目标（如 xmake 01_led_blink）
---   产物：build/<mode>/bin/<target>/<target>.elf|.bin|.hex
+--   产物：build/<mode>/bin/<target>/<target>.elf|.bin|.hex|.lst|.map
+--
+-- 注：通用 BSP（bsp_delay/bsp_usart/bsp_debug/bsp_led/bsp_key/bsp_exti）集中在
+--     sdk/bsp/，由 sdk_firmware 扫描例程源码的 #include "bsp_xxx.h" 自动引入，
+--     例程目录只保留各自的专有 BSP（bsp_adc/bsp_tim/…）；SDK 通用层（启动文件/
+--     固件库/CMSIS/系统调用适配/第三方库）由 sdk object 目标编译一次后由各固件目标
+--     add_deps 链接。
 --
 set_project("HK32F030M_SDK")
 set_version("0.1.0")
@@ -51,14 +59,19 @@ option("enable_printf_float")
 option_end()
 
 -- ============================================================================
--- 选项：烧录器（jlink / pyocd）
---   用法：xmake f --flasher=jlink  或  xmake f --flasher=pyocd
+-- 选项：烧录器（jlink / jlink-bin / pyocd / none）
+--   用法：xmake f --flasher=jlink      烧 <name>.hex（自带地址，推荐）
+--         xmake f --flasher=jlink-bin  烧裸 <name>.bin（显式 0x08000000 基地址）
+--         xmake f --flasher=pyocd      用 PyOCD 烧 hex
+--         xmake f --flasher=none       只构建不烧录
+--   说明：jlink 与 jlink-bin 烧写的固件内容完全相同，区别仅在传输格式；
+--         bin 无地址信息，需从链接脚本解析基地址，故额外做容量越界校验
 -- ============================================================================
 option("flasher")
     set_default("jlink")
     set_showmenu(true)
-    set_values("jlink", "pyocd", "none")
-    set_description("Programmer: jlink or pyocd (none to disable)")
+    set_values("jlink", "jlink-bin", "pyocd", "none")
+    set_description("Programmer: jlink (hex) / jlink-bin (raw bin) / pyocd / none")
 option_end()
 
 -- ============================================================================
@@ -111,11 +124,15 @@ sdk_opt_flags   = { "-ffunction-sections", "-fdata-sections" }
 sdk_warn_flags  = { "-Werror", "-Wall", "-Wextra", "-Wno-unused-function", "-Wno-unused-parameter", "-Wno-unused-variable", "-Wno-unused-but-set-variable" }
 
 -- 公共头文件搜索路径（绝对路径，避免子目录解析歧义）
+-- @note 通用 BSP（bsp_delay/bsp_usart/bsp_debug/bsp_led/bsp_key/bsp_exti）统一放在
+--       sdk/bsp/，由 sdk_firmware 按例程源码中的 #include "bsp_xxx.h" 自动引入；
+--       例程目录只保留各例程特有的 BSP（bsp_adc/bsp_i2c/bsp_tim…）
 sdk_incdirs = {
     path.join("$(projectdir)/sdk/include"),
     path.join("$(projectdir)/sdk/cmsis/core"),
     path.join("$(projectdir)/sdk/cmsis/device/include"),
     path.join("$(projectdir)/sdk/hklib/inc"),
+    -- 通用 BSP（例程通过 #include "bsp_xxx.h" 使用，源码由 sdk_firmware 自动加入）
     path.join("$(projectdir)/sdk/bsp"),
     -- 第三方库：mpaland printf / SEGGER RTT / FIFO
     path.join("$(projectdir)/sdk/third_party/printf"),
@@ -128,76 +145,236 @@ sdk_incdirs = {
 sdk_defines = { "HK32F030MF4P6" }
 
 -- ============================================================================
--- 创建固件目标（可执行 ELF + bin + hex）
---   将所有 SDK 源码（固件库 + CMSIS + BSP）与例程源码放在同一 target 中编译，
---   所有源文件统一开启 -O2 -flto，实现全量跨文件 LTO 优化
---   （代价：每个目标都会编译一遍 SDK 源码，但可得到最优的代码体积）
---   name     ：目标名
---   srcdir   ：应用源码目录（含 main.c 等），相对项目根目录
---   ldscript ：可选，指定链接脚本文件名（startup/linker 目录下），
---              缺省时根据 --device 自动选择
---   exclude       ：可选，需要从 SDK bsp 目录排除的源文件（相对 sdk/bsp 的文件名），
---                    如 QEMU 例程排除 syscalls.c 改用 semihost.c
+-- 计算公共编译宏：器件宏 + mpaland printf 浮点裁剪 + 额外宏
 --   extra_defines ：可选，额外编译宏（如 QEMU 目标加 HK32F030M_QEMU）
 -- ============================================================================
-function sdk_firmware(name, srcdir, ldscript, exclude, extra_defines)
+function sdk_calc_defines(extra_defines)
+    local device = get_config("device") or "HK32F030MF4P6"
+    local defines = {}
+    table.join2(defines, sdk_defines)
+    -- mpaland printf 浮点：auto 时 32KB FLASH 开、16KB 关（省 ~4KB）
+    local printf_float = get_config("enable_printf_float") or "auto"
+    if printf_float == "auto" then
+        printf_float = (sdk_get_flash_kb(device) >= 32) and "y" or "n"
+    end
+    if printf_float ~= "y" then
+        table.insert(defines, "PRINTF_DISABLE_SUPPORT_FLOAT")
+        table.insert(defines, "PRINTF_DISABLE_SUPPORT_EXPONENTIAL")
+    end
+    if extra_defines then
+        table.join2(defines, extra_defines)
+    end
+    return defines
+end
+
+-- ============================================================================
+-- 通用 BSP 引入表
+--   通用 BSP 源码集中在 sdk/bsp/（bsp_delay/bsp_usart/bsp_debug/bsp_led/bsp_key/
+--   bsp_exti），例程目录不再保存这些文件的副本。下表列出每个固件目标需要引入的
+--   通用 BSP 模块（由各例程源码中的 #include "bsp_xxx.h" 静态扫描生成，含
+--   bsp_debug→bsp_usart 依赖闭包），sdk_firmware 按表把对应 sdk/bsp/*.c 加入
+--   该 target 的编译，因此例程本身不需要任何逐个 target 的配置，也不会引入
+--   未使用的模块。修改例程 include 后，用 tools/gen_example_bsp.py 重新生成
+--   下表；特殊目标可在 sdk_firmware 的 opts.bsp 中显式覆盖。
+--   需要把某个例程单独拷出使用时，用 tools/export_example.py 导出（自动带上
+--   所需的 BSP 副本，形成自包含目录）。
+-- ============================================================================
+sdk_bsp_modules = { "bsp_delay", "bsp_usart", "bsp_debug", "bsp_led", "bsp_key", "bsp_exti" }
+
+-- 模块间依赖闭包：例程只写 #include "bsp_debug.h" 时还需要 bsp_usart.c
+sdk_bsp_deps = {
+    bsp_debug = { "bsp_usart" },
+}
+
+-- >>> BSP_USAGE_BEGIN
+sdk_bsp_usage = {
+    ["app"]                    = { "bsp_delay" },
+    ["template"]               = { "bsp_delay" },
+    ["01_led_blink"]           = { "bsp_delay", "bsp_led" },
+    ["02_usart_printf"]        = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["03_key_led"]             = { "bsp_delay", "bsp_key", "bsp_led" },
+    ["04_mco_output"]          = { "bsp_delay" },
+    ["05_exti_key"]            = { "bsp_delay", "bsp_exti", "bsp_led" },
+    ["06_systick"]             = { "bsp_led" },
+    ["08_usart_queue"]         = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["09_usart_led"]           = { "bsp_debug", "bsp_delay", "bsp_led", "bsp_usart" },
+    ["100_mini_recorder"]      = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["101_mini_recorder2"]     = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["10_i2c_eeprom"]          = { "bsp_debug", "bsp_delay", "bsp_led", "bsp_usart" },
+    ["11_i2c_eeprom_gpio"]     = { "bsp_debug", "bsp_delay", "bsp_led", "bsp_usart" },
+    ["12_spi_flash"]           = { "bsp_debug", "bsp_delay", "bsp_led", "bsp_usart" },
+    ["13_adc_single"]          = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["14_adc_multi"]           = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["15_tim6_timer"]          = { "bsp_delay", "bsp_led" },
+    ["16_tim1_timer"]          = { "bsp_delay", "bsp_led" },
+    ["17_tim1_pwm"]            = { "bsp_delay", "bsp_led" },
+    ["18_tim1_capture"]        = { "bsp_delay", "bsp_led" },
+    ["19_iwdg"]                = { "bsp_delay", "bsp_key", "bsp_led" },
+    ["20_wwdg"]                = { "bsp_delay", "bsp_key", "bsp_led" },
+    ["21_pwr_sleep"]           = { "bsp_debug", "bsp_delay", "bsp_exti", "bsp_led", "bsp_usart" },
+    ["22_pwr_stop"]            = { "bsp_debug", "bsp_delay", "bsp_exti", "bsp_led", "bsp_usart" },
+    ["23_pwr_stop_awu"]        = { "bsp_debug", "bsp_delay", "bsp_led", "bsp_usart" },
+    ["24_ram_led"]             = { "bsp_delay", "bsp_led" },
+    ["25_internal_flash"]      = { "bsp_debug", "bsp_delay", "bsp_led", "bsp_usart" },
+    ["26_flash_protect"]       = { "bsp_debug", "bsp_delay", "bsp_key", "bsp_led", "bsp_usart" },
+    ["27_max7219_led"]         = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["28_i2s_audio"]           = { "bsp_delay" },
+    ["29_adc_polling"]         = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["30_internal_eeprom"]     = { "bsp_debug", "bsp_delay", "bsp_led", "bsp_usart" },
+    ["31_sigma_delta_dac"]     = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["33_reset_test"]          = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["34_clock_test"]          = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["35_pmu_power_test"]      = { "bsp_debug", "bsp_usart" },
+    ["36_flash_program_test"]  = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["37_eeprom_program_test"] = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["38_uid_64bit"]           = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["39_beep"]                = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["40_iap_boot"]            = { "bsp_delay", "bsp_usart" },
+    ["41_iap_app"]             = { "bsp_debug", "bsp_delay", "bsp_led", "bsp_usart" },
+    ["42_i2c_slave"]           = { "bsp_debug", "bsp_delay", "bsp_usart" },
+    ["99_qemu"]                = { "bsp_delay", "bsp_led" },
+}
+-- <<< BSP_USAGE_END
+
+-- 查询某 target 需要的通用 BSP 模块
+function sdk_get_bsp(name)
+    return sdk_bsp_usage[name] or {}
+end
+
+-- ============================================================================
+-- 全局编译参数（作用于所有 target：sdk/sdk_qemu object + 全部固件目标）
+--   统一 CPU 架构、优化、LTO、警告、语言标准、头文件路径与基础宏，
+--   各 target 无需再重复设置；仅 target 专属的额外宏（如 HK32F030M_QEMU、
+--   UART_PORT_TX_PD1）在各 target 内单独 add_defines
+-- ============================================================================
+-- 语言标准
+set_languages("c23", "c++23")
+
+-- 头文件搜索路径（全部 target 共用）
+add_includedirs(sdk_incdirs)
+add_includedirs("./sdk/third_party")
+
+-- 基础编译宏：器件宏 + mpaland printf 浮点裁剪（auto 按 FLASH 容量）
+add_defines(sdk_calc_defines())
+
+-- C 编译参数：CPU 架构 + 优化 + 全量 LTO + 告警
+--   -g：保留调试信息，供 after_build 中 objdump -d -S 反汇编时穿插 C 源码行
+--   force：强制使用（-nostdlib/-nolibc 与 LTO 等不被 xmake 过滤）
+add_cflags(sdk_cpu_flags, "-g", "-Os", "-flto", sdk_opt_flags, sdk_warn_flags, "-nostdlib", "-nolibc", {force = true})
+-- C++ 编译参数
+add_cxxflags("-fno-exceptions", "-fno-rtti")
+-- 汇编编译参数
+add_asflags(sdk_cpu_flags, "-Os", "-flto")
+
+-- ============================================================================
+-- SDK object 目标：SDK 通用层源码（启动文件 + 固件库 + CMSIS + newlib 系统调用适配 + 第三方库）
+--   以 object（.o 文件）方式编译，而不是打包成 .a 静态库：
+--   - .o 中保留 -flto 的 GIMPLE 中间表示，链接阶段仍可做全程序 LTO 优化
+--   - 各固件目标通过 add_deps 依赖本目标，链接时自动加入这些对象文件
+--   - SDK 源码只需编译一次，不再每个固件目标重复编译
+--   @note 通用 BSP（bsp_delay/bsp_usart/bsp_debug/bsp_led/bsp_key/bsp_exti）集中在
+--         sdk/bsp/，由 sdk_firmware 按例程的 #include "bsp_xxx.h" 自动加入该 target
+--         的编译，不在此处编译；各例程特有的 BSP 仍随例程目录编译
+--   编译参数/头文件路径/基础宏由全局作用域统一设置
+--   name         ：目标名
+--   extra_defines：可选，额外编译宏（如 QEMU 专用副本加 HK32F030M_QEMU）
+-- ============================================================================
+function sdk_object_target(name, extra_defines)
+    target(name)
+        set_kind("object")
+
+        -- 启动文件 + SDK 通用层源码 + 第三方库
+        add_files("startup/startup_hk32f030m.s")
+        add_files("sdk/hklib/src/*.c")
+        add_files("sdk/cmsis/device/source/system_hk32f030m.c")
+        -- newlib 系统调用适配（sdk/port，_write 弱引用 bsp_uart_putc，无 BSP 依赖）
+        add_files("sdk/port/*.c")
+        -- 第三方库：mpaland printf / SEGGER RTT / FIFO
+        add_files("sdk/third_party/printf/printf.c")
+        add_files("sdk/third_party/rtt/SEGGER_RTT.c")
+        add_files("sdk/third_party/rtt/SEGGER_RTT_printf.c")
+        add_files("sdk/third_party/fifo/fifo.c")
+
+        -- 额外编译宏（基础宏已全局设置）
+        if extra_defines then
+            add_defines(extra_defines)
+        end
+    target_end()
+end
+
+-- 普通 SDK object（真实硬件目标使用）
+sdk_object_target("sdk")
+-- QEMU 专用 SDK object：跳过 SystemInit 中 FLASH 信息区校准读取（QEMU 未映射）
+sdk_object_target("sdk_qemu", {"HK32F030M_QEMU"})
+
+
+-- ============================================================================
+-- 创建固件目标（可执行 ELF + bin + hex）
+--   编译例程自身的源码及其专有 BSP（main.c + 例程目录内特有 bsp_*.c）；
+--   通用 BSP（sdk/bsp）按例程源码的 include 自动引入，例程目录不保存这些副本，
+--   需要单独拷贝例程时用 tools/export_example.py 导出为自包含目录。
+--   SDK 通用层（固件库/CMSIS/系统调用适配/第三方库）由 sdk/sdk_qemu object 目标
+--   编译一次，通过 add_deps 依赖并自动链接其对象文件（保留 LTO 中间表示，
+--   链接阶段仍可做全量跨文件 LTO 优化）
+--   name          ：目标名
+--   srcdir        ：应用源码目录（含 main.c 等），相对项目根目录
+--   ldscript      ：可选，指定链接脚本文件名（startup/linker 目录下），
+--                   缺省时根据 --device 自动选择
+--   extra_defines ：可选，额外编译宏（仅作用于例程自身源码，如 UART_PORT_TX_PD1）
+--   sdkdep        ：可选，所依赖的 SDK object 目标名，缺省 "sdk"；
+--                   QEMU 例程传 "sdk_qemu"（带 HK32F030M_QEMU 宏）
+--   opts          ：可选表，附加编译内容：
+--                   opts.files  = { "xxx.c", ... } 额外源码
+--                   opts.incdirs = { "path", ... } 额外头文件搜索路径
+--   编译参数/头文件路径/基础宏由全局作用域统一设置
+-- ============================================================================
+function sdk_firmware(name, srcdir, ldscript, extra_defines, sdkdep, opts)
     target(name)
         set_kind("binary")
         set_targetdir(path.join("$(builddir)", "bin", name))
         set_basename(name .. ".elf")
         set_default(true)
 
-        -- 启动文件 + SDK 全部源码 + 第三方库 + 例程源码（同一 target，全量 LTO）
-        add_files("startup/startup_hk32f030m.s")
-        add_files("sdk/hklib/src/*.c")
-        add_files("sdk/cmsis/device/source/system_hk32f030m.c")
-        add_files("sdk/bsp/*.c")
-        -- 第三方库：mpaland printf / SEGGER RTT / FIFO
-        add_files("sdk/third_party/printf/printf.c")
-        add_files("sdk/third_party/rtt/SEGGER_RTT.c")
-        add_files("sdk/third_party/rtt/SEGGER_RTT_printf.c")
-        add_files("sdk/third_party/fifo/fifo.c")
+        -- 依赖 SDK object 目标（自动链接其对象文件，保留 LTO）
+        add_deps(sdkdep or "sdk")
+
+        -- 例程源码
         add_files(path.join(os.projectdir(), srcdir, "*.c"))
 
-        add_includedirs("./sdk/third_party")
-        -- 排除指定的 SDK bsp 源文件（如 syscalls.c → semihost.c）
-        if exclude then
-            for _, f in ipairs(exclude) do
-                remove_files(path.join("sdk/bsp", f))
+        -- 例程目录加入头文件搜索路径（main.h 等）
+        add_includedirs(path.join(os.projectdir(), srcdir))
+
+        -- 通用 BSP：按 sdk_bsp_usage 表（opts.bsp 可覆盖）引入 sdk/bsp 下对应源码
+        -- （只引入用到的模块，未使用的模块不会进入该固件，避免增大体积）
+        local bsp_modules = (opts and opts.bsp) or sdk_get_bsp(name)
+        for _, mod in ipairs(bsp_modules) do
+            add_files(path.join(os.projectdir(), "sdk", "bsp", mod .. ".c"))
+        end
+
+        -- 可选附加源码 / 头文件路径
+        if opts then
+            if opts.files then
+                add_files(opts.files)
+            end
+            if opts.incdirs then
+                add_includedirs(opts.incdirs)
+            end
+            if opts.cflags then
+                add_cflags(opts.cflags)
+            end
+            if opts.ldflags then
+                add_ldflags(opts.ldflags, {force = true})
             end
         end
 
-        -- 头文件与宏
-        add_includedirs(sdk_incdirs)
-        local device = get_config("device") or "HK32F030MF4P6"
-        local defines = {}
-        table.join2(defines, sdk_defines)
-        -- mpaland printf 浮点：auto 时 32KB FLASH 开、16KB 关（省 ~4KB）
-        local printf_float = get_config("enable_printf_float") or "auto"
-        if printf_float == "auto" then
-            printf_float = (sdk_get_flash_kb(device) >= 32) and "y" or "n"
-        end
-        if printf_float ~= "y" then
-            table.insert(defines, "PRINTF_DISABLE_SUPPORT_FLOAT")
-            table.insert(defines, "PRINTF_DISABLE_SUPPORT_EXPONENTIAL")
-        end
+        -- 额外编译宏（基础宏已全局设置）
         if extra_defines then
-            table.join2(defines, extra_defines)
+            add_defines(extra_defines)
         end
-        add_defines(defines)
 
-        -- 编译参数（O2 优化 + 全量 LTO，所有源文件统一）
-        -- -g：保留调试信息，供 after_build 中 objdump -d -S 反汇编时穿插 C 源码行
-        add_cflags(sdk_cpu_flags, "-g", "-Os", "-flto", sdk_opt_flags, sdk_warn_flags, {force = true})
-        add_cxxflags("-fno-exceptions", "-fno-rtti")
-        add_asflags(sdk_cpu_flags, "-Os", "-flto")
-        set_languages("c23", "c++23")
-
-        add_cflags("-nostdlib", "-nolibc")
-
-        -- 链接参数（ldscript 参数可覆盖自动选择的链接脚本）
         -- 链接参数（ldscript 参数可覆盖自动选择的链接脚本）
         -- @note 使用工具链 newlib（--specs=nano.specs + nosys.specs，链接 -lc -lm -lgcc）
+        local device = get_config("device") or "HK32F030MF4P6"
         local linkfile = ldscript or sdk_get_ldscript(device)
         local ldpath = path.join("startup/linker", linkfile)
         local ldflags = {
@@ -292,15 +469,61 @@ function sdk_firmware(name, srcdir, ldscript, exclude, extra_defines)
                 return "JLink"  -- 最后回退：期望在 PATH 中
             end
 
+            -- 工具函数：从链接脚本解析 FLASH 起始地址与容量（供裸 bin 寻址/越界校验）
+            -- @note 链接脚本中 FLASH 行形如：
+            --       FLASH (rx) : ORIGIN = 0x08000000, LENGTH = 16K
+            local function parse_flash_region(ld)
+                local ld_path = path.join(os.projectdir(), "startup", "linker", ld)
+                if os.isfile(ld_path) then
+                    local content = io.readfile(ld_path) or ""
+                    local origin, size_k = content:match(
+                        "FLASH%s*%(%s*%a+%s*%)%s*:%s*ORIGIN%s*=%s*(0x%x+)%s*,%s*LENGTH%s*=%s*(%d+)%s*K")
+                    if origin then
+                        return tonumber(origin), tonumber(size_k) * 1024
+                    end
+                end
+                -- 解析失败时回退到按器件推断（A 系列 32K，其余 16K）
+                return 0x08000000, sdk_get_flash_kb(device) * 1024
+            end
+
             if flasher == "none" then
                 print("flasher disabled (--flasher=none), skip flashing")
                 return
-            elseif flasher == "jlink" then
-                -- 生成 J-Link 命令脚本（hex 路径动态写入）
+            elseif flasher == "jlink" or flasher == "jlink-bin" then
+                -- jlink-bin：烧裸 bin；否则烧自带地址信息的 hex
+                -- @note 转绝对路径写入脚本，使生成的 .jlink 脱离 cwd 也能独立复用
+                local use_bin = (flasher == "jlink-bin")
+                local fw_path = path.absolute(use_bin
+                    and path.join(target:targetdir(), name .. ".bin") or hex_path)
+                if not os.isfile(fw_path) then
+                    raise("firmware not found: " .. fw_path .. ", please build first")
+                end
+
+                -- 生成 J-Link 命令脚本（固件路径动态写入）
+                -- @note J-Link 命令脚本路径用反斜杠，并用引号包裹以兼容含空格的路径
+                local fw_esc = fw_path:gsub("/", "\\")
+                local load_cmd
+                if use_bin then
+                    -- .bin 是裸二进制、不含地址信息，必须显式给出 FLASH 基地址
+                    local base_addr, flash_size = parse_flash_region(linkfile)
+                    local bin_size = os.filesize(fw_path)
+                    if bin_size <= 0 then
+                        raise("bin is empty: " .. fw_path)
+                    end
+                    if bin_size > flash_size then
+                        raise(string.format("bin too large: %d bytes > FLASH %d bytes (script %s)",
+                            bin_size, flash_size, linkfile))
+                    end
+                    print(string.format(">>   bin: %d bytes @ 0x%08X (FLASH %d bytes, script %s)",
+                        bin_size, base_addr, flash_size, linkfile))
+                    load_cmd = string.format('loadbin "%s", 0x%08X', fw_esc, base_addr)
+                else
+                    -- loadfile 用于 hex/ihex：文件自带地址，附加 0 = 不附加偏移，noreset = 不自动复位
+                    load_cmd = string.format('loadfile "%s" 0 noreset', fw_esc)
+                end
                 local script = path.join(os.projectdir(), "build", "flash_" .. name .. ".jlink")
                 if not os.isdir(path.directory(script)) then os.mkdir(path.directory(script)) end
-                local hex_esc = hex_path:gsub("/", "\\\\")  -- J-Link 命令脚本使用反斜杠
-                io.writefile(script, string.format("erase\nloadfile %s 0 noreset\nr\ng\nexit\n", hex_esc))
+                io.writefile(script, string.format("erase\n%s\nr\ng\nexit\n", load_cmd))
 
                 local jlink = find_jlink()
                 print(string.format(">> Flashing %s with J-Link (%s)...", name, jlink))
@@ -344,17 +567,17 @@ function sdk_firmware(name, srcdir, ldscript, exclude, extra_defines)
                     raise("No debug probe found! Please connect J-Link/DAPLink/ST-LINK and retry")
                 end
                 print(string.format(">> Erasing with PyOCD (%s, target %s)...", pyocd, target))
-                local eok = os.execv(pyocd, { "erase", "-c", "-t", target, "-f", "2000000", table.unpack(pack_args) })
+                local eok = os.execv(pyocd, { "erase", "-c", "-t", target, "-f", "1000000", table.unpack(pack_args) })
                 if not eok then
                     raise("PyOCD erase failed, please check connection/device type")
                 end
                 print(string.format(">> Flashing %s with PyOCD...", name))
-                local lok = os.execv(pyocd, { "load", hex_path, "-t", target, "-f", "2000000", table.unpack(pack_args) })
+                local lok = os.execv(pyocd, { "load", hex_path, "-t", target, "-f", "1000000", table.unpack(pack_args) })
                 if not lok then
                     raise("PyOCD flash failed, please check connection/device type")
                 end
             else
-                raise("unknown flasher: " .. flasher .. " (choose jlink/pyocd/none)")
+                raise("unknown flasher: " .. flasher .. " (choose jlink/jlink-bin/pyocd/none)")
             end
             print(string.format(">> %s flashed OK", name))
         end)
@@ -362,9 +585,14 @@ function sdk_firmware(name, srcdir, ldscript, exclude, extra_defines)
 end
 
 -- ============================================================================
+-- 应用入口（app/main.c：最小启动示例，无例程级 BSP；通用 BSP 按 include 自动引入）
+-- ============================================================================
+sdk_firmware("app", "app")
+
+-- ============================================================================
 -- 应用模板
 -- ============================================================================
-sdk_firmware("template", "template", nil, nil, {"UART_PORT_TX_PD1"})
+sdk_firmware("template", "template", nil, {"UART_PORT_TX_PD1"})
 
 -- ============================================================================
 -- 参考例程（对应官方例程 01~26）
@@ -402,6 +630,34 @@ sdk_firmware("27_max7219_led",  "examples/27_max7219_led")   -- SPI 驱动 MAX72
 sdk_firmware("28_i2s_audio",    "examples/28_i2s_audio")     -- I2S 音频输出（8kHz 语音）
 sdk_firmware("29_adc_polling",  "examples/29_adc_polling")   -- ADC 单次轮询多通道
 sdk_firmware("30_internal_eeprom", "examples/30_internal_eeprom") -- 内部 EEPROM 读写 + UID 读取
+-- 31_sigma_delta_dac：Σ-Δ DAC（ADC 8kHz 采样 → 1bit 调制 → 互补 PWM 输出，同时演示 SPI Flash 读写）
+-- A/B 两版 SDK 中仅 HK32F030M_SDK 保留该例程（专有 BSP：bsp_sd_dac/bsp_spi_flash；通用 BSP 自动引入）
+sdk_firmware("31_sigma_delta_dac", "examples/31_sigma_delta_dac")
+
+-- 33_reset_test：复位源测试（软件复位/上电复位/IWDG/WWDG/低功耗复位，见 NOTES.md）
+sdk_firmware("33_reset_test", "examples/33_reset_test")
+
+-- 42_i2c_slave：I2C 从机（7 位地址 0x58，PC5=SDA/PC6=SCL，中断状态机收发，见 NOTES.md）
+sdk_firmware("42_i2c_slave", "examples/42_i2c_slave")
+
+-- 36~39：原厂应用笔记移植（FLASH/E2 裸编程、64 位 UID、BEEP）
+sdk_firmware("36_flash_program_test", "examples/36_flash_program_test")
+sdk_firmware("37_eeprom_program_test", "examples/37_eeprom_program_test")
+sdk_firmware("38_uid_64bit", "examples/38_uid_64bit")
+sdk_firmware("39_beep", "examples/39_beep")
+
+-- 34_clock_test / 35_pmu_power_test：时钟与低功耗测试（原厂 2 Clock Test / 3 PMU 移植）
+sdk_firmware("34_clock_test", "examples/34_clock_test")
+sdk_firmware("35_pmu_power_test", "examples/35_pmu_power_test")
+
+-- 40_iap_boot / 41_iap_app：IAP 双区升级（boot 4KB@0x08000000 + app 12KB@0x08001000）
+--   链接脚本见 startup/linker/hk32f030m_iap_boot.ld、hk32f030m_iap_app.ld
+--   屏蔽 CMSIS core 中 __set_MSP 的 "sp clobber deprecated" LTO 链接告警（SDK 固有写法）
+sdk_firmware("40_iap_boot", "examples/40_iap_boot", "hk32f030m_iap_boot.ld", nil, nil,
+             {ldflags = {"-Wno-deprecated"}})
+sdk_firmware("41_iap_app", "examples/41_iap_app", "hk32f030m_iap_app.ld", nil, nil,
+             {ldflags = {"-Wno-deprecated"}})
+
 -- ============================================================================
 -- QEMU 验证例程（无硬件环境运行）
 --   链接脚本：hk32f030m_qemu.ld（FLASH 0x0 / RAM 0x20000000，microbit 机器）
@@ -410,11 +666,11 @@ sdk_firmware("30_internal_eeprom", "examples/30_internal_eeprom") -- 内部 EEPR
 --   运行：qemu-system-arm -machine microbit -nographic -serial file:uart_out.txt \
 --           -kernel build/bin/99_qemu/99_qemu.bin
 -- ============================================================================
-sdk_firmware("99_qemu", "examples/99_qemu", "hk32f030m_qemu.ld", nil, {"HK32F030M_QEMU"})
+sdk_firmware("99_qemu", "examples/99_qemu", "hk32f030m_qemu.ld", nil, "sdk_qemu")
 
-sdk_firmware("100_mini_recorder", "examples/100_mini_recorder", "hk32f030m_qemu.ld", nil, {"UART_PORT_TX_PD1"})
+sdk_firmware("100_mini_recorder", "examples/100_mini_recorder", "hk32f030m_qemu.ld", {"UART_PORT_TX_PD1"})
 -- 101_mini_recorder2：真实硬件（按键=GPIO）。RAM 实测 4KB（网上资料 2KB 有误），
 -- 改用 16k_flash_4k_ram 链接脚本（4K SRAM），串口 1Mbps，可用 --enable_adc_test=y 切纯 ADC 测试
-sdk_firmware("101_mini_recorder2", "examples/101_mini_recorder2", "hk32f030m_flash_16k_4k.ld", nil,
+sdk_firmware("101_mini_recorder2", "examples/101_mini_recorder2", "hk32f030m_flash_16k_4k.ld",
              {"UART_PORT_TX_PD1", "DEBUG_USART_BAUDRATE=1000000"})
 
