@@ -43,6 +43,8 @@ static uint8_t  s_orphan_pending = 0;         /* 段表末尾存在掉电残留�
 static volatile uint32_t s_dbg_eoc_cnt = 0;
 /* 调试诊断：TIM6 节拍触发 ADC 计数（区分 TIM6 未触发 vs ADC 无 EOC） */
 static volatile uint32_t s_dbg_tick_cnt = 0;
+/* 调试诊断：录音 FIFO 溢出计数（FIFO 满导致样本被丢弃，正常应恒为 0） */
+static volatile uint32_t s_dbg_ovf_cnt = 0;
 
 /* ============================ FIFO（录音/播放共用） ===================== */
 /* 录音与播放不会同时进行，共用同一 FIFO：
@@ -818,6 +820,7 @@ void AUDIO_StartRecord(void)
 	s_adc_ready  = 0;
 	s_dbg_eoc_cnt = 0;
 	s_dbg_tick_cnt = 0;
+	s_dbg_ovf_cnt = 0;
 	fifo_reset(&s_fifo);
 	s_state = AUDIO_RECORDING;
 
@@ -871,7 +874,7 @@ void AUDIO_StopRecord(void)
 	LED_UI_RecordUnmute();
 
 	/* 3. 将 FIFO 中剩余数据全部写入 flash（此时 ADC 已停止，无新数据） */
-	while ((n = fifo_read(&s_fifo, tmp, sizeof(tmp))) > 0)
+	while ((n = fifo_read(&s_fifo, tmp, sizeof(s_tmp))) > 0)
 	{
 		/* flash 已满：丢弃剩余，避免 24 位地址回绕覆盖已有段 */
 		if (s_flash_addr >= s_flash_size)
@@ -922,6 +925,15 @@ void AUDIO_StopRecord(void)
 				 (unsigned int)(s_data_len / AUDIO_BYTES_PER_SAMPLE),
 				 (unsigned int)((s_data_len / AUDIO_BYTES_PER_SAMPLE) / AUDIO_SAMPLE_RATE),
 				 (unsigned int)((s_data_len / AUDIO_BYTES_PER_SAMPLE) % AUDIO_SAMPLE_RATE) * 1000 / AUDIO_SAMPLE_RATE);
+
+	/* 9. 诊断：FIFO 溢出量（dropped>0 表示录音丢样本 → 会断续失真）
+	   EOC = ADC 采到的样本数；dropped = 因 FIFO 满被丢弃的样本数 */
+	if (s_dbg_ovf_cnt != 0)
+	{
+		printf("  [WARN] FIFO overflow: %u/%u samples dropped\r\n",
+					 (unsigned int)s_dbg_ovf_cnt,
+					 (unsigned int)s_dbg_eoc_cnt);
+	}
 }
 
 /**
@@ -1088,8 +1100,13 @@ void AUDIO_Process(void)
 	/* ---- 录音：FIFO 有数据则读并写 flash ---- */
 	if (s_state == AUDIO_RECORDING)
 	{
-		/* 每次最多搬 256B（一页）到 flash */
-		n = fifo_read(&s_fifo, tmp, sizeof(tmp));
+		/* 每次最多搬 256B（一页）到 flash
+		   ⚠️ 必须用 sizeof(s_tmp)（=256）而非 sizeof(tmp)——tmp 是指针，
+		   sizeof 指针只有 4 字节，会导致每次只搬 4B：SPI Flash 页编程
+		   的开销（tPP≈0.7ms，与数据量无关）远大于搬 4B 耗时，写入吞吐
+		   掉到 ~5.7KB/s，撑不住 8kHz×2B=16KB/s → FIFO 持续溢出丢样本
+		   → 录音断续/失真（而正弦测试不经此路径，所以听起来正常） */
+		n = fifo_read(&s_fifo, tmp, sizeof(s_tmp));
 		if (n > 0)
 		{
 			/* flash 已写满：自动停止（避免地址回绕覆盖已有段） */
@@ -1236,10 +1253,16 @@ void AUDIO_OnADCEOC(void)
 			   s16 = (adc << 4) - 0x8000
 			   → 静音(2048) = 0，满量程 ±32768，双极性 */
 			s16 = (int16_t)(((int32_t)adc_val << 4) - 0x8000);
-			fifo_write(&s_fifo, &s16, 2);
+			if (fifo_write(&s_fifo, &s16, 2) != 2)
+			{
+				s_dbg_ovf_cnt++;   /* FIFO 满：样本被丢弃（应恒为 0） */
+			}
 #else  /* 8-bit */
 			uint8_t s8 = (uint8_t)(((int32_t)adc_val >> 4) - 128);   /* 8-bit 双极性 */
-			fifo_write(&s_fifo, &s8, 1);
+			if (fifo_write(&s_fifo, &s8, 1) != 1)
+			{
+				s_dbg_ovf_cnt++;
+			}
 #endif
 		}
 	}
@@ -1326,7 +1349,8 @@ void AUDIO_PlayTone(uint32_t ms, uint16_t freq_hz)
 /**
 	* @brief  TIM1 调制中断取当前播放样本
 	* @note   由 TIM6 8kHz 节拍预先取出样本（g_play_current），
-	 *         TIM1 250kHz 直接使用该值，无需访问 FIFO（避免速率不匹配）
+	*         TIM1 调制中断（Σ-Δ 250kHz / 直接 PWM 8kHz）直接使用该值，
+	*         无需访问 FIFO（避免速率不匹配）
 	* @param  无
 	* @retval 当前 16-bit 播放样本
 	*/

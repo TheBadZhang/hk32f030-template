@@ -18,9 +18,6 @@
 #include "bsp_sd_dac.h"
 #include "bsp_audio.h"
 
-/* 占空比统计计数（TIM1 调制中断内累加，见 hk32f030m_it.c） */
-extern volatile uint32_t g_sd_ones;
-extern volatile uint32_t g_sd_total;
 
 /**
 	* @brief  PC4 输出初始化（参考 bsp_led.c 中 LED_GPIO_Config）

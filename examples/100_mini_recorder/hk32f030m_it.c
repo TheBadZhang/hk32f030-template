@@ -20,10 +20,6 @@
 #include "tone_gen.h"
 #endif
 
-/* 占空比统计（在 250kHz 调制中断内累加，主循环定时读取清零） */
-volatile uint32_t g_sd_ones = 0;    /* 输出位为 1 的次数 */
-volatile uint32_t g_sd_total = 0;   /* 调制总步数 */
-
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 /* USER CODE END 0 */

@@ -3,9 +3,12 @@
   * @file    bsp_sd_dac.c
   * @author  HK32F030M_SDK
   * @brief   例程 31：Sigma-Delta DAC 外设驱动
-  * @note    1. TIM1_CH2(PD2) + CH2N(PB4) 互补 PWM，频率 = 250kHz（ARR+1=128，128 级），
-  *             调制器时钟 = PWM 频率，每个 PWM 周期调制 1 步
-  *          2. TIM1 更新中断 = 250kHz = 调制节拍
+  * @note    1. TIM1_CH2(PD2) + CH2N(PB4) 互补 PWM：
+  *             Σ-Δ 模式（SD_MODULATOR_ORDER=1/2）250kHz，ARR+1=128 级（7 位），
+  *             调制器时钟 = PWM 频率，每 PWM 周期调制 1 步；
+  *             直接 PWM 模式（SD_MODULATOR_ORDER=0）8kHz，ARR+1=4000 级（≈12 位），
+  *             每采样点输出 1 个 PWM 周期（占空比即样本值）
+  *          2. TIM1 更新中断 = 调制节拍（= PWM 频率）
   *          3. TIM6 产生 8kHz 采样节拍，软件触发 ADC
   *          4. ADC1 通道 1（PD6/AIN1），EOC 中断读取
   *          数据流：TIM6 8kHz → 触发 ADC → EOC 存值 → TIM1 调制节拍 → CCR
@@ -147,8 +150,8 @@ static void SD_PWM_GPIO_Config(void)
 }
 
 /**
-  * @brief  TIM1 互补 PWM 模式配置（PWM1，250kHz）
-  * @note   无刹车输入（BKIN 不用），死区设为 4 个 DTS（约 125ns）
+  * @brief  TIM1 互补 PWM 模式配置（PWM1，频率见 SD_PWM_RATE）
+  * @note   无刹车输入（BKIN 不用）；死区 = SD_DEADTIME_NS（绝对时间，与 PWM 频率无关）
   */
 static void SD_PWM_Mode_Config(void)
 {
@@ -158,7 +161,9 @@ static void SD_PWM_Mode_Config(void)
 
   SD_TIM_APBxClock_FUN(SD_TIM_CLK, ENABLE);
 
-  /* 时基：32MHz，ARR=SD_PWM_PERIOD=127 → PWM 频率 = 250kHz */
+  /* 时基：32MHz，ARR = SD_PWM_PERIOD
+     Σ-Δ 模式：ARR=127  → 250kHz，128 级（7 位）
+     直接 PWM：ARR=3999 → 8kHz，  4000 级（≈12 位） */
   TIM_TimeBaseStructure.TIM_Period = SD_PWM_PERIOD;
   TIM_TimeBaseStructure.TIM_Prescaler = 0;
   TIM_TimeBaseStructure.TIM_ClockDivision = TIM_CKD_DIV1;
@@ -170,7 +175,7 @@ static void SD_PWM_Mode_Config(void)
   TIM_OCInitStructure.TIM_OCMode = TIM_OCMode_PWM1;
   TIM_OCInitStructure.TIM_OutputState = TIM_OutputState_Enable;
   TIM_OCInitStructure.TIM_OutputNState = TIM_OutputNState_Enable;
-  TIM_OCInitStructure.TIM_Pulse = SD_LEVELS >> 1;   /* 初始电平 = 中点（50% 占空比 = 静音，避免启动直流阶跃爆音） */
+  TIM_OCInitStructure.TIM_Pulse = SD_PWM_LEVELS >> 1;   /* 初始电平 = 周期中点（50% 占空比 = 静音，避免启动直流阶跃爆音） */
   TIM_OCInitStructure.TIM_OCPolarity = TIM_OCPolarity_High;
   TIM_OCInitStructure.TIM_OCNPolarity = TIM_OCNPolarity_High;
   TIM_OCInitStructure.TIM_OCIdleState = TIM_OCIdleState_Set;
@@ -178,19 +183,23 @@ static void SD_PWM_Mode_Config(void)
   TIM_OC2Init(SD_TIM, &TIM_OCInitStructure);
   TIM_OC2PreloadConfig(SD_TIM, TIM_OCPreload_Enable);
 
-  /* 刹车与死区：死区 32 个 DTS ≈ 1µs（@32MHz），无刹车输入
-     ⚠️ 死区加大可消除 H 桥直通（上下管同时导通 → 电源短路尖峰 → 杂音）
-     若 1µs 导致波形失真/音量下降，可减小（如 16=500ns / 8=250ns） */
+  /* 刹车与死区：死区为**绝对时间** SD_DEADTIME_NS（详见 bsp_sd_dac.h），
+     DTG = SD_DEADTIME_DTG = 时间 / tDTS；无刹车输入。
+     ⚠️ 死区是硬件关断时间决定的常量，**不随 PWM 频率/ARR 变化**（
+        tDTS 固定 31.25ns，故同一绝对时间的 DTG 也不变）；
+        但其占周期的比例会随频率剧变，尺寸须按**最短周期**（Σ-Δ 250kHz
+        仅 4µs）选取，否则互补 PWM 差分线性区被严重压缩 */
   TIM_BDTRInitStructure.TIM_OSSRState = TIM_OSSRState_Enable;
   TIM_BDTRInitStructure.TIM_OSSIState = TIM_OSSIState_Enable;
   TIM_BDTRInitStructure.TIM_LOCKLevel = TIM_LOCKLevel_OFF;
-  TIM_BDTRInitStructure.TIM_DeadTime = 50;   /* 32×31.25ns ≈ 1µs 死区 */
+  TIM_BDTRInitStructure.TIM_DeadTime = SD_DEADTIME_DTG;
   TIM_BDTRInitStructure.TIM_Break = TIM_Break_Disable;
   TIM_BDTRInitStructure.TIM_BreakPolarity = TIM_BreakPolarity_High;
   TIM_BDTRInitStructure.TIM_AutomaticOutput = TIM_AutomaticOutput_Enable;
   TIM_BDTRConfig(SD_TIM, &TIM_BDTRInitStructure);
 
-  /* 使能更新中断：250kHz 调制节拍（= PWM 频率，每 PWM 周期调制 1 步）
+  /* 使能更新中断：调制节拍（= PWM 频率，每 PWM 周期调制 1 步）
+     Σ-Δ 模式 250kHz；直接 PWM 模式 8kHz
      与 8kHz 采样（TIM6/ADC）完全独立，仅零阶保持读取 g_play_current */
   TIM_ClearFlag(SD_TIM, TIM_FLAG_Update);
   TIM_ITConfig(SD_TIM, TIM_IT_Update, ENABLE);
@@ -200,7 +209,7 @@ static void SD_PWM_Mode_Config(void)
 }
 
 /**
-  * @brief  TIM1 更新中断优先级配置（250kHz 调制节拍，最高优先级）
+  * @brief  TIM1 更新中断优先级配置（调制节拍，最高优先级）
   */
 static void SD_PWM_NVIC_Config(void)
 {

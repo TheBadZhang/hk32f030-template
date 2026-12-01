@@ -333,6 +333,15 @@ static void System_GPIO_Shutdown(void)
 	*/
 static void System_EnterStop(void)
 {
+	/* ★ 保持 STOP 模式下的调试时钟（DBGMCU_CR.DBGM_STOP，等价于
+	   DBGMCU_Config(DBGMCU_STOP, ENABLE)）：
+	   STOP 默认会停 HCLK/FCLK，此时 SWD 的 AHB-AP 无法访问内存，
+	   pyocd 连接会报 "FAULT ACK" / "No cores were discovered"，芯片
+	   表现为"锁死"，只能按唤醒键或加 -M under-reset 才能再次烧录。
+	   置位后调试口在 STOP 下依然可用（本函数幂等，重复进入无影响）。
+	   @note 量产追求 STOP 最低漏电时可注释掉本行 */
+	DBGMCU->CR |= DBGMCU_CR_DBG_STOP;
+
 	/* 停止音频活动（播放/录音/提示音） */
 	if (AUDIO_GetState() == AUDIO_PLAYING)
 	{

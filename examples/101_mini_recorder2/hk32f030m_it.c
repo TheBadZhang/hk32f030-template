@@ -174,16 +174,18 @@ void TIM6_IRQHandler(void)
 }
 
 /**
-  * @brief  TIM1 更新中断：Σ-Δ 调制节拍（= PWM 频率 250kHz）
-  * @note   每个 PWM 周期执行一次：
-  *         播放：取样本（16-bit 左对齐 → Q15）→ 2 阶 Σ-Δ 调制 → CCR
-  *         非播放：CCR 置 0（无输出）
-  *         ⚠️ 中断频率高（250kHz），保持代码精简
+  * @brief  TIM1 更新中断：调制节拍（= PWM 频率）
+  * @note   每个 PWM 周期执行一次，频率随调制方式变化：
+  *           Σ-Δ 模式（SD_MODULATOR_ORDER=1/2）→ 250kHz，输出 128 级
+  *           直接 PWM 模式（SD_MODULATOR_ORDER=0）→ 8kHz，输出 4000 级（≈12 位）
+  *         播放/提示音：取样本（16-bit 左对齐 → Q15）→ 调制 → CCR2
+  *         非播放：样本置 0（输出中点 = 差分静音）
+  *         ⚠️ Σ-Δ 模式中断频率高（250kHz），保持代码精简
   */
 void TIM1_UP_TRG_COM_IRQHandler(void)
 {
-  static int32_t s_sample = 0;                  /* 调制输入（Q15） */
-  int32_t xq, yq;
+  static int32_t s_sample = 0;                  /* 当前样本（Q15） */
+  int32_t xq;
   uint8_t playing;
 
   if (TIM1->SR & TIM_FLAG_Update)
@@ -202,9 +204,33 @@ void TIM1_UP_TRG_COM_IRQHandler(void)
     }
 #endif
 
+    /* 调制方式选择（稳定性对照测试）：
+       SD_MODULATOR_ORDER=2 → 二阶 Σ-Δ（默认，噪声整形更好）
+       SD_MODULATOR_ORDER=1 → 一阶 Σ-Δ（无条件稳定，作基准对照）
+       SD_MODULATOR_ORDER=0 → 直接 PWM（Q15→CCR2 线性映射，无 Σ-Δ） */
+#if (SD_MODULATOR_ORDER == 0)
+    /* ============ 直接 PWM（不经 Σ-Δ）============
+       PWM 频率 = 采样率 8kHz（每采样点恰好输出 1 个 PWM 周期），
+       ARR = SD_PWM_PERIOD = 3999 → CCR2 ∈ 0~3999，4000 级 ≈ 12 位
+       （Σ-Δ 模式仅 128 级 / 7 位，此处位宽提升 5 位）
+
+       Q15(-32768~+32767) → CCR2(0~3999)：
+         ccr = (x + 32768) × 4000 / 65536
+             = ((x + 32768) × SD_PWM_LEVELS) >> 16
+       中点 0 → 2000（50% 占空比 = 差分静音）
+       @note 全部中间量为 uint32（最大 65535×4000≈2.6e8，不溢出） */
+
+    /* ⚠️ 此处不做 IIR 滤波：SD_IIR 系数按 250kHz 调制节拍设计，
+       搬到 8kHz 后实际截止频率降到约 1/31（≈128Hz），会毁掉音频高频；
+       直接 PWM 的纹波落在 8kHz，平滑/抗混叠交给外部低通滤波（截止 < 8kHz） */
+    s_sample = xq;
+    TIM1->CCR2 = (uint16_t)(((uint32_t)(s_sample + 32768) * SD_PWM_LEVELS) >> 16);
+#else
+    /* ============ Σ-Δ 调制（250kHz 过采样）============ */
 #if (SD_IIR_MODE == 2)
     /* ---- 二阶 Butterworth（DF2T，全 Q15 直通）---- */
     {
+      int32_t yq;
       static int32_t s_v1 = 0;
       static int32_t s_v2 = 0;
       int32_t v1n, v2n;
@@ -222,6 +248,7 @@ void TIM1_UP_TRG_COM_IRQHandler(void)
 #elif (SD_IIR_MODE == 1)
     /* ---- 一阶低通（全 Q15 直通）---- */
     {
+      int32_t yq;
       static int32_t s_y1 = 0;
       yq = ((SD_IIR1_A * xq) >> SD_Q15_SHIFT)
          + ((SD_IIR1_1MA * s_y1) >> SD_Q15_SHIFT);
@@ -237,19 +264,11 @@ void TIM1_UP_TRG_COM_IRQHandler(void)
        不要做 s_sample >>= 8 之类的缩放：调制器内部反馈是 ±16128 量级，
        输入被缩小后无法平衡反馈，积分器单向饱和 → 输出失真/压死 */
 
-    /* Σ-Δ 调制器选择（稳定性对照测试）：
-       SD_MODULATOR_ORDER=2 → 二阶（默认，噪声整形更好）
-       SD_MODULATOR_ORDER=1 → 一阶（无条件稳定，作基准对照）
-       SD_MODULATOR_ORDER=0 → 直接 PWM（Q15→CCR2 线性映射，无 Σ-Δ） */
-#if (SD_MODULATOR_ORDER == 0)
-    /* 直接 PWM：Q15(-32768~+32767) 映射到 CCR2(0~127，128 级，ARR+1=128)
-       ccr = (x + 32768) >> 9 = (x >> 9) + 64
-       中点 0 → 64（50% 占空比=差分静音），与 Σ-Δ 输出电平区间一致 */
-    TIM1->CCR2 = (uint16_t)(((uint32_t)(s_sample + 32768)) >> 9);
-#elif (SD_MODULATOR_ORDER == 1)
+#if (SD_MODULATOR_ORDER == 1)
     TIM1->CCR2 = SigmaDelta1_Modulate(s_sample);
 #else
     TIM1->CCR2 = SigmaDelta_Modulate(s_sample);
+#endif
 #endif
 
     /* 清更新标志（写 1 清除） */
